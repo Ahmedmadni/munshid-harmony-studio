@@ -1,0 +1,101 @@
+import { create } from "zustand";
+
+/**
+ * حالة التطبيق العامة / Global app state (Zustand)
+ */
+
+export type AppStatus = "idle" | "analyzing" | "generating" | "recording";
+
+export type Analysis = {
+  maqam: string;
+  iqaa: string;
+  confidence: number;
+  description: string;
+};
+
+export type Generation = {
+  audioUrl: string;
+  midiFile: string;
+  metadata: { bpm: number; instruments: string[]; duration: number; maqam: string; iqaa: string };
+};
+
+export type Effects = {
+  reverb: number; // 0-100 %
+  delay: number; // 0-100 %
+  compression: number; // 0-100 %
+  highPass: number; // Hz
+  lowPass: number; // Hz
+};
+
+export const defaultEffects: Effects = {
+  reverb: 25,
+  delay: 15,
+  compression: 40,
+  highPass: 90,
+  lowPass: 14000,
+};
+
+type State = {
+  status: AppStatus;
+  step: number; // 0 تحليل / 1 توليد / 2 تسجيل
+  sourceName: string | null;
+  analysis: Analysis | null;
+  generation: Generation | null;
+  bpm: number;
+  instruments: string[];
+  duration: number;
+  effects: Effects;
+  vocalUrl: string | null;
+  setStatus: (s: AppStatus) => void;
+  setStep: (n: number) => void;
+  setSourceName: (n: string | null) => void;
+  setAnalysis: (a: Analysis | null) => void;
+  setGeneration: (g: Generation | null) => void;
+  setBpm: (n: number) => void;
+  toggleInstrument: (i: string) => void;
+  setDuration: (n: number) => void;
+  setEffect: <K extends keyof Effects>(k: K, v: Effects[K]) => void;
+  setVocalUrl: (u: string | null) => void;
+};
+
+export const useMunshid = create<State>((set) => ({
+  status: "idle",
+  step: 0,
+  sourceName: null,
+  analysis: null,
+  generation: null,
+  bpm: 88,
+  instruments: ["oud"],
+  duration: 30,
+  effects: defaultEffects,
+  vocalUrl: null,
+  setStatus: (status) => set({ status }),
+  setStep: (step) => set({ step }),
+  setSourceName: (sourceName) => set({ sourceName }),
+  setAnalysis: (analysis) => set({ analysis }),
+  setGeneration: (generation) => set({ generation }),
+  setBpm: (bpm) => set({ bpm }),
+  toggleInstrument: (i) =>
+    set((s) => ({
+      instruments: s.instruments.includes(i)
+        ? s.instruments.filter((x) => x !== i) || []
+        : [...s.instruments, i],
+    })),
+  setDuration: (duration) => set({ duration }),
+  setEffect: (k, v) => set((s) => ({ effects: { ...s.effects, [k]: v } })),
+  setVocalUrl: (vocalUrl) => set({ vocalUrl }),
+}));
+
+export const STATUS_LABEL: Record<AppStatus, string> = {
+  idle: "جاهز",
+  analyzing: "يحلّل",
+  generating: "يولّد",
+  recording: "يسجّل",
+};
+
+export const INSTRUMENTS: { id: string; label: string }[] = [
+  { id: "oud", label: "عود" },
+  { id: "qanun", label: "قانون" },
+  { id: "piano", label: "بيانو" },
+  { id: "electronic", label: "إلكتروني" },
+];

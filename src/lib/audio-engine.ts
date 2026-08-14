@@ -1,0 +1,176 @@
+import type { Effects } from "./munshid-store";
+
+/**
+ * محرك الصوت / Audio engine.
+ *
+ * سلسلة المعالجة الحية للصوت البشري:
+ * mic -> highpass -> lowpass -> compressor -> [dry + delay + reverb] -> MediaStreamDestination
+ *
+ * ملاحظة مهمة: المقطوعة الموسيقية تُشغّل عبر عنصر <audio> منفصل موجّه لسماعة
+ * المستخدم فقط، ولا تدخل أبداً في وجهة التسجيل، لذلك يُسجَّل صوت المنشد فقط.
+ * IMPORTANT: the instrumental plays through a separate <audio> element and is
+ * never routed into the recording destination — only the voice is captured.
+ */
+
+/** معالج AudioWorklet لقياس مستوى الصوت / metering worklet source */
+const METER_WORKLET = `
+class MeterProcessor extends AudioWorkletProcessor {
+  process(inputs) {
+    const input = inputs[0];
+    if (input && input[0]) {
+      const ch = input[0];
+      let sum = 0;
+      for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+      this.port.postMessage(Math.sqrt(sum / ch.length));
+    }
+    return true;
+  }
+}
+registerProcessor('meter-processor', MeterProcessor);
+`;
+
+/** توليد استجابة نبضية اصطناعية للصدى / synthetic impulse response for reverb */
+function makeImpulse(ctx: AudioContext, seconds = 2.4, decay = 2.6) {
+  const rate = ctx.sampleRate;
+  const length = Math.max(1, Math.floor(rate * seconds));
+  const impulse = ctx.createBuffer(2, length, rate);
+  for (let c = 0; c < 2; c++) {
+    const data = impulse.getChannelData(c);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+    }
+  }
+  return impulse;
+}
+
+export type VocalChain = {
+  ctx: AudioContext;
+  stream: MediaStream;
+  recorder: MediaRecorder;
+  update: (fx: Effects) => void;
+  onLevel: (cb: (level: number) => void) => void;
+  stop: () => Promise<Blob>;
+  dispose: () => void;
+};
+
+export async function createVocalChain(fx: Effects): Promise<VocalChain> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+  });
+
+  const ctx = new AudioContext();
+  await ctx.resume();
+
+  const source = ctx.createMediaStreamSource(stream);
+  const highPass = ctx.createBiquadFilter();
+  highPass.type = "highpass";
+  const lowPass = ctx.createBiquadFilter();
+  lowPass.type = "lowpass";
+  const comp = ctx.createDynamicsCompressor();
+
+  const dry = ctx.createGain();
+  const delayNode = ctx.createDelay(1.5);
+  const delayFeedback = ctx.createGain();
+  const delayWet = ctx.createGain();
+  const convolver = ctx.createConvolver();
+  convolver.buffer = makeImpulse(ctx);
+  const reverbWet = ctx.createGain();
+
+  const mixBus = ctx.createGain();
+  const dest = ctx.createMediaStreamDestination();
+
+  source.connect(highPass);
+  highPass.connect(lowPass);
+  lowPass.connect(comp);
+
+  comp.connect(dry).connect(mixBus);
+  comp.connect(delayNode);
+  delayNode.connect(delayFeedback).connect(delayNode);
+  delayNode.connect(delayWet).connect(mixBus);
+  comp.connect(convolver).connect(reverbWet).connect(mixBus);
+  mixBus.connect(dest);
+
+  // مقياس المستوى عبر AudioWorklet / level meter through an AudioWorklet
+  let levelCb: ((n: number) => void) | null = null;
+  try {
+    const url = URL.createObjectURL(new Blob([METER_WORKLET], { type: "application/javascript" }));
+    await ctx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const meter = new AudioWorkletNode(ctx, "meter-processor");
+    meter.port.onmessage = (e) => levelCb?.(e.data as number);
+    mixBus.connect(meter);
+  } catch {
+    // المتصفحات القديمة: نتجاهل المقياس / older browsers: skip metering
+  }
+
+  const update = (next: Effects) => {
+    const t = ctx.currentTime;
+    highPass.frequency.setTargetAtTime(next.highPass, t, 0.02);
+    lowPass.frequency.setTargetAtTime(next.lowPass, t, 0.02);
+    comp.threshold.setTargetAtTime(-6 - (next.compression / 100) * 42, t, 0.02);
+    comp.ratio.setTargetAtTime(1 + (next.compression / 100) * 15, t, 0.02);
+    const rv = next.reverb / 100;
+    const dl = next.delay / 100;
+    reverbWet.gain.setTargetAtTime(rv * 0.8, t, 0.02);
+    delayWet.gain.setTargetAtTime(dl * 0.7, t, 0.02);
+    delayFeedback.gain.setTargetAtTime(dl * 0.45, t, 0.02);
+    delayNode.delayTime.setTargetAtTime(0.08 + dl * 0.4, t, 0.02);
+    dry.gain.setTargetAtTime(1 - Math.min(0.5, (rv + dl) * 0.25), t, 0.02);
+  };
+  update(fx);
+
+  const chunks: Blob[] = [];
+  const recorder = new MediaRecorder(dest.stream);
+  recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+
+  const stop = () =>
+    new Promise<Blob>((resolve) => {
+      recorder.onstop = () => resolve(new Blob(chunks, { type: "audio/webm" }));
+      if (recorder.state !== "inactive") recorder.stop();
+      else resolve(new Blob(chunks, { type: "audio/webm" }));
+    });
+
+  const dispose = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    void ctx.close();
+  };
+
+  return {
+    ctx,
+    stream,
+    recorder,
+    update,
+    onLevel: (cb) => {
+      levelCb = cb;
+    },
+    stop,
+    dispose,
+  };
+}
+
+/** تسجيل بسيط للمستمع الذكي / simple recorder for the smart listener */
+export async function recordClip(seconds: number, onTick?: (left: number) => void) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const chunks: Blob[] = [];
+  const rec = new MediaRecorder(stream);
+  rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+  rec.start();
+
+  let left = seconds;
+  onTick?.(left);
+  const timer = setInterval(() => {
+    left -= 1;
+    onTick?.(Math.max(0, left));
+  }, 1000);
+
+  return new Promise<Blob>((resolve) => {
+    setTimeout(() => {
+      clearInterval(timer);
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        resolve(new Blob(chunks, { type: "audio/webm" }));
+      };
+      rec.stop();
+    }, seconds * 1000);
+  });
+}
