@@ -10,33 +10,70 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiClaudeEffectsRouteImport } from './routes/api/claude-effects'
+import { Route as ApiClaudeGenerateRouteImport } from './routes/api/claude-generate'
+import { Route as ApiGeminiAnalyzeRouteImport } from './routes/api/gemini-analyze'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiClaudeEffectsRoute = ApiClaudeEffectsRouteImport.update({
+  id: '/api/claude-effects',
+  path: '/api/claude-effects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiClaudeGenerateRoute = ApiClaudeGenerateRouteImport.update({
+  id: '/api/claude-generate',
+  path: '/api/claude-generate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGeminiAnalyzeRoute = ApiGeminiAnalyzeRouteImport.update({
+  id: '/api/gemini-analyze',
+  path: '/api/gemini-analyze',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/claude-effects': typeof ApiClaudeEffectsRoute
+  '/api/claude-generate': typeof ApiClaudeGenerateRoute
+  '/api/gemini-analyze': typeof ApiGeminiAnalyzeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/claude-effects': typeof ApiClaudeEffectsRoute
+  '/api/claude-generate': typeof ApiClaudeGenerateRoute
+  '/api/gemini-analyze': typeof ApiGeminiAnalyzeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/claude-effects': typeof ApiClaudeEffectsRoute
+  '/api/claude-generate': typeof ApiClaudeGenerateRoute
+  '/api/gemini-analyze': typeof ApiGeminiAnalyzeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/api/claude-effects' | '/api/claude-generate' | '/api/gemini-analyze'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    '/' | '/api/claude-effects' | '/api/claude-generate' | '/api/gemini-analyze'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/claude-effects'
+    | '/api/claude-generate'
+    | '/api/gemini-analyze'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiClaudeEffectsRoute: typeof ApiClaudeEffectsRoute
+  ApiClaudeGenerateRoute: typeof ApiClaudeGenerateRoute
+  ApiGeminiAnalyzeRoute: typeof ApiGeminiAnalyzeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +85,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/claude-effects': {
+      id: '/api/claude-effects'
+      path: '/api/claude-effects'
+      fullPath: '/api/claude-effects'
+      preLoaderRoute: typeof ApiClaudeEffectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/claude-generate': {
+      id: '/api/claude-generate'
+      path: '/api/claude-generate'
+      fullPath: '/api/claude-generate'
+      preLoaderRoute: typeof ApiClaudeGenerateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gemini-analyze': {
+      id: '/api/gemini-analyze'
+      path: '/api/gemini-analyze'
+      fullPath: '/api/gemini-analyze'
+      preLoaderRoute: typeof ApiGeminiAnalyzeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiClaudeEffectsRoute: ApiClaudeEffectsRoute,
+  ApiClaudeGenerateRoute: ApiClaudeGenerateRoute,
+  ApiGeminiAnalyzeRoute: ApiGeminiAnalyzeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
