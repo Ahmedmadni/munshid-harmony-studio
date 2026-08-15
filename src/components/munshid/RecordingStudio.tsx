@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Copy, Download, Loader2, Mic, Moon, Save, Share2, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,13 @@ import { Waveform } from "./Waveform";
 import { createVocalChain, type VocalChain } from "@/lib/audio-engine";
 import { PERC_TYPES, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
+import { applyMastering, downloadBlob } from "@/lib/mastering";
+import {
+  deleteRecording,
+  listRecordings,
+  saveRecording,
+  type SavedRecording,
+} from "@/lib/recordings";
 import { useMunshid, type Effects } from "@/lib/munshid-store";
 import { cn } from "@/lib/utils";
 
@@ -16,9 +23,13 @@ const FX: { key: keyof Effects; label: string; min: number; max: number; unit: s
   { key: "reverb", label: "الصدى (Reverb)", min: 0, max: 100, unit: "٪" },
   { key: "delay", label: "التأخير (Delay)", min: 0, max: 100, unit: "٪" },
   { key: "compression", label: "الضغط (Compression)", min: 0, max: 100, unit: "٪" },
+  { key: "chorus", label: "تضخيم الصوت (Chorus)", min: 0, max: 100, unit: "٪" },
+  { key: "distortion", label: "التأثير القوي (Distortion)", min: 0, max: 100, unit: "٪" },
   { key: "highPass", label: "مرشح الترددات العالية", min: 20, max: 800, unit: "هرتز" },
   { key: "lowPass", label: "مرشح الترددات المنخفضة", min: 2000, max: 20000, unit: "هرتز" },
 ];
+
+const shareText = "استمع إلى إنشادي من استوديو منشد 🎙️";
 
 /**
  * استوديو التسجيل: تشغيل المقطوعة والدف في السماعة وتسجيل الصوت فقط مع مؤثرات حية.
@@ -27,6 +38,7 @@ const FX: { key: keyof Effects; label: string; min: number; max: number; unit: s
 export function RecordingStudio() {
   const {
     generation,
+    analysis,
     effects,
     setEffect,
     setStatus,
@@ -36,11 +48,26 @@ export function RecordingStudio() {
     rhythm,
     defDuringRecording,
     setDefDuringRecording,
+    tahajjud,
+    setTahajjud,
   } = useMunshid();
   const chainRef = useRef<VocalChain | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const blobRef = useRef<Blob | null>(null);
+  const startedAt = useRef<number>(0);
   const [recording, setRecording] = useState(false);
   const [level, setLevel] = useState(0);
+  const [mastering, setMastering] = useState(false);
+  const [saved, setSaved] = useState<SavedRecording[]>([]);
+  const [lastDuration, setLastDuration] = useState(0);
+
+  const refresh = useCallback(() => {
+    void listRecordings()
+      .then(setSaved)
+      .catch(() => setSaved([]));
+  }, []);
+
+  useEffect(() => refresh(), [refresh]);
 
   // تحديث المؤثرات فوراً أثناء التسجيل / apply FX changes live
   useEffect(() => {
@@ -55,6 +82,7 @@ export function RecordingStudio() {
       chain.onLevel((l) => setLevel(l));
       chainRef.current = chain;
       chain.recorder.start();
+      startedAt.current = Date.now();
       setRecording(true);
       setStatus("recording");
       if (audioRef.current) {
@@ -76,11 +104,70 @@ export function RecordingStudio() {
     const blob = await chain.stop();
     chain.dispose();
     chainRef.current = null;
+    blobRef.current = blob;
+    setLastDuration(Math.round((Date.now() - startedAt.current) / 1000));
     setRecording(false);
     setStatus("idle");
     setLevel(0);
     setVocalUrl(URL.createObjectURL(blob));
     toast.success("تم حفظ التسجيل الصوتي");
+  };
+
+  const master = async (): Promise<Blob | null> => {
+    if (!blobRef.current) return null;
+    setMastering(true);
+    try {
+      return await applyMastering(blobRef.current);
+    } catch {
+      toast.error("تعذّرت المعالجة النهائية");
+      return null;
+    } finally {
+      setMastering(false);
+    }
+  };
+
+  const exportFinal = async () => {
+    const out = await master();
+    if (!out) return;
+    downloadBlob(out, `munshid-${Date.now()}.wav`);
+    toast.success("تم تصدير المقطع بجودة عالية");
+  };
+
+  const store = async () => {
+    const out = (await master()) ?? blobRef.current;
+    if (!out) return;
+    await saveRecording({
+      id: crypto.randomUUID(),
+      name: `إنشاد ${saved.length + 1}`,
+      date: new Date().toISOString(),
+      maqam: analysis?.maqam ?? "غير محدد",
+      duration: lastDuration,
+      blob: out,
+    });
+    refresh();
+    toast.success("تم حفظ التسجيل في أرشيفك");
+  };
+
+  const share = async () => {
+    const out = blobRef.current;
+    if (!out) return;
+    const file = new File([out], "munshid.webm", { type: out.type || "audio/webm" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "منشد", text: shareText });
+        return;
+      } catch {
+        /* المستخدم ألغى المشاركة */
+      }
+    }
+    toast.info("صدّر المقطع أولاً ثم أرفقه في التطبيق");
+  };
+
+  const link = typeof window === "undefined" ? "" : window.location.href;
+
+  const copyLink = async () => {
+    await navigator.clipboard.writeText(link);
+    toast.success("تم نسخ الرابط");
   };
 
   const hit = (type: PercType) => {
@@ -94,7 +181,7 @@ export function RecordingStudio() {
   if (!generation) return null;
 
   return (
-    <Card className="border-border/80 bg-card">
+    <Card className={cn("border-border/80 bg-card", tahajjud && "brightness-[0.82] saturate-75")}>
       <CardHeader>
         <CardTitle className="font-display text-2xl">استوديو التسجيل</CardTitle>
         <p className="text-sm text-muted-foreground">
@@ -105,6 +192,24 @@ export function RecordingStudio() {
       <CardContent className="space-y-7">
         {/* المقطوعة للسماعة فقط، غير مسجَّلة / instrumental monitor, never recorded */}
         <audio ref={audioRef} src={generation.audioUrl} loop className="hidden" />
+
+        <button
+          type="button"
+          onClick={() => setTahajjud(!tahajjud)}
+          className={cn(
+            "w-full rounded-xl border p-4 text-start transition-colors",
+            tahajjud
+              ? "border-primary/60 bg-primary/15"
+              : "border-border bg-secondary/40 hover:border-primary/40",
+          )}
+        >
+          <span className="flex items-center gap-2 font-display text-lg">
+            <Moon className="size-5 text-primary" /> وضعية التهجد
+          </span>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            إضاءة خافتة + صدى عميق للإنشاد الليلي
+          </span>
+        </button>
 
         <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-secondary/30 py-8">
           <div className="flex h-16 items-end gap-1">
@@ -121,6 +226,7 @@ export function RecordingStudio() {
           </div>
           <Button
             size="lg"
+            className="min-h-12 px-8"
             variant={recording ? "destructive" : "default"}
             onClick={() => (recording ? void stop() : void start())}
           >
@@ -144,14 +250,14 @@ export function RecordingStudio() {
 
         <div>
           <p className="mb-3 font-display text-lg">لوحة الإيقاع الحية</p>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {PERC_TYPES.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => hit(p.id)}
                 className={cn(
-                  "rounded-xl border border-border bg-secondary/40 px-2 py-4 text-center transition-colors",
+                  "min-h-16 rounded-xl border border-border bg-secondary/40 px-2 py-4 text-center transition-colors",
                   "hover:border-primary/50 hover:bg-primary/15 active:bg-primary/25",
                 )}
               >
@@ -174,6 +280,7 @@ export function RecordingStudio() {
               </div>
               <Slider
                 dir="rtl"
+                className="py-2 [&_[role=slider]]:size-6"
                 min={f.min}
                 max={f.max}
                 step={f.key === "highPass" || f.key === "lowPass" ? 10 : 1}
@@ -188,6 +295,82 @@ export function RecordingStudio() {
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">المسار الصوتي المسجَّل</p>
             <Waveform url={vocalUrl} />
+            <div className="flex flex-wrap gap-2">
+              <Button className="min-h-12 flex-1" disabled={mastering} onClick={() => void exportFinal()}>
+                {mastering ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                تصدير نهائي (WAV مُتقَن)
+              </Button>
+              <Button
+                variant="secondary"
+                className="min-h-12 flex-1"
+                disabled={mastering}
+                onClick={() => void store()}
+              >
+                <Save className="size-4" /> حفظ في الأرشيف
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" className="min-h-12 flex-1" onClick={() => void share()}>
+                <Share2 className="size-4" /> مشاركة الملف
+              </Button>
+              <a
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md bg-secondary/60 px-4 text-sm transition-colors hover:bg-secondary"
+                href={`https://wa.me/?text=${encodeURIComponent(`${shareText} ${link}`)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                واتساب
+              </a>
+              <a
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md bg-secondary/60 px-4 text-sm transition-colors hover:bg-secondary"
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(link)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                إكس (تويتر)
+              </a>
+              <Button variant="secondary" className="min-h-12" onClick={() => void copyLink()}>
+                <Copy className="size-4" /> نسخ الرابط
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {saved.length > 0 && (
+          <div className="space-y-3">
+            <p className="font-display text-lg">أرشيف تسجيلاتي</p>
+            {saved.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/30 p-3"
+              >
+                <div className="text-sm">
+                  <p className="font-display">{r.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    مقام {r.maqam} — {r.duration} ثانية —{" "}
+                    {new Date(r.date).toLocaleDateString("ar")}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="min-h-10"
+                    onClick={() => downloadBlob(r.blob, `${r.name}.wav`)}
+                  >
+                    <Download className="size-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="min-h-10"
+                    onClick={() => void deleteRecording(r.id).then(refresh)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </CardContent>
