@@ -68,10 +68,29 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
   lowPass.type = "lowpass";
   const comp = ctx.createDynamicsCompressor();
 
+  // تشويش/تأثير قوي / distortion stage
+  const shaper = ctx.createWaveShaper();
+  shaper.oversample = "4x";
+  const distWet = ctx.createGain();
+  const distDry = ctx.createGain();
+  const distBus = ctx.createGain();
+
   const dry = ctx.createGain();
   const delayNode = ctx.createDelay(1.5);
   const delayFeedback = ctx.createGain();
   const delayWet = ctx.createGain();
+
+  // كورَس: تأخير قصير مُعدَّل بمذبذب / chorus via modulated short delay
+  const chorusDelay = ctx.createDelay(0.05);
+  chorusDelay.delayTime.value = 0.022;
+  const chorusLfo = ctx.createOscillator();
+  chorusLfo.frequency.value = 0.45;
+  const chorusDepth = ctx.createGain();
+  chorusDepth.gain.value = 0.004;
+  chorusLfo.connect(chorusDepth).connect(chorusDelay.delayTime);
+  chorusLfo.start();
+  const chorusWet = ctx.createGain();
+
   const convolver = ctx.createConvolver();
   convolver.buffer = makeImpulse(ctx);
   const reverbWet = ctx.createGain();
@@ -83,11 +102,15 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
   highPass.connect(lowPass);
   lowPass.connect(comp);
 
-  comp.connect(dry).connect(mixBus);
-  comp.connect(delayNode);
+  comp.connect(distDry).connect(distBus);
+  comp.connect(shaper).connect(distWet).connect(distBus);
+
+  distBus.connect(dry).connect(mixBus);
+  distBus.connect(delayNode);
   delayNode.connect(delayFeedback).connect(delayNode);
   delayNode.connect(delayWet).connect(mixBus);
-  comp.connect(convolver).connect(reverbWet).connect(mixBus);
+  distBus.connect(chorusDelay).connect(chorusWet).connect(mixBus);
+  distBus.connect(convolver).connect(reverbWet).connect(mixBus);
   mixBus.connect(dest);
 
   // مقياس المستوى عبر AudioWorklet / level meter through an AudioWorklet
@@ -103,6 +126,7 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
     // المتصفحات القديمة: نتجاهل المقياس / older browsers: skip metering
   }
 
+  let lastDrive = -1;
   const update = (next: Effects) => {
     const t = ctx.currentTime;
     highPass.frequency.setTargetAtTime(next.highPass, t, 0.02);
@@ -111,13 +135,24 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
     comp.ratio.setTargetAtTime(1 + (next.compression / 100) * 15, t, 0.02);
     const rv = next.reverb / 100;
     const dl = next.delay / 100;
+    const ch = (next.chorus ?? 0) / 100;
+    const ds = (next.distortion ?? 0) / 100;
     reverbWet.gain.setTargetAtTime(rv * 0.8, t, 0.02);
     delayWet.gain.setTargetAtTime(dl * 0.7, t, 0.02);
     delayFeedback.gain.setTargetAtTime(dl * 0.45, t, 0.02);
     delayNode.delayTime.setTargetAtTime(0.08 + dl * 0.4, t, 0.02);
-    dry.gain.setTargetAtTime(1 - Math.min(0.5, (rv + dl) * 0.25), t, 0.02);
+    chorusWet.gain.setTargetAtTime(ch * 0.7, t, 0.02);
+    chorusDepth.gain.setTargetAtTime(0.001 + ch * 0.006, t, 0.05);
+    distWet.gain.setTargetAtTime(ds * 0.8, t, 0.02);
+    distDry.gain.setTargetAtTime(1 - ds * 0.6, t, 0.02);
+    if (Math.abs(ds - lastDrive) > 0.01) {
+      lastDrive = ds;
+      shaper.curve = makeDistortionCurve(ds);
+    }
+    dry.gain.setTargetAtTime(1 - Math.min(0.5, (rv + dl + ch) * 0.22), t, 0.02);
   };
   update(fx);
+
 
   const chunks: Blob[] = [];
   const recorder = new MediaRecorder(dest.stream);
