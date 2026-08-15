@@ -2,12 +2,14 @@ import { DefEngine, getRhythm } from "./def-engine";
 import { MelodyEngine, NOTES, type MelodicId } from "./melody-engine";
 
 /**
- * تحويل اللحن المبني يدوياً إلى ملف WAV / render the manual grid to a WAV url.
+ * تحويل اللحن المبني يدوياً إلى ملف WAV / render the manual grid to a WAV blob.
  */
 
-export type GridNote = { step: number; row: number };
+export type NoteFx = "normal" | "staccato" | "legato" | "arpeggio";
+export type GridNote = { step: number; row: number; fx?: NoteFx };
+export type MelodyFx = { reverb: boolean; delay: boolean; chorus: boolean };
 
-function encodeWav(buffer: AudioBuffer): Blob {
+export function encodeWav(buffer: AudioBuffer): Blob {
   const channels = buffer.numberOfChannels;
   const length = buffer.length;
   const data = new DataView(new ArrayBuffer(44 + length * channels * 2));
@@ -39,21 +41,82 @@ function encodeWav(buffer: AudioBuffer): Blob {
   return new Blob([data.buffer], { type: "audio/wav" });
 }
 
-export async function renderManualMelody(opts: {
+/** صدى مُولَّد رياضياً / synthetic reverb impulse */
+function impulse(ctx: BaseAudioContext, seconds = 2.4) {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+  }
+  return buf;
+}
+
+/** سلسلة المؤثرات على اللحن / melody effects chain */
+function buildFxChain(ctx: BaseAudioContext, fx: MelodyFx): AudioNode {
+  const input = ctx.createGain();
+  const out = ctx.createGain();
+  out.connect(ctx.destination);
+  input.connect(out);
+
+  if (fx.reverb) {
+    const conv = ctx.createConvolver();
+    conv.buffer = impulse(ctx);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.6;
+    input.connect(conv).connect(wet).connect(out);
+  }
+  if (fx.delay) {
+    const d = ctx.createDelay(1);
+    d.delayTime.value = 0.28;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.32;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.4;
+    input.connect(d);
+    d.connect(fb).connect(d);
+    d.connect(wet).connect(out);
+  }
+  if (fx.chorus) {
+    const d = ctx.createDelay(0.05);
+    d.delayTime.value = 0.022;
+    const lfo = ctx.createOscillator();
+    const depth = ctx.createGain();
+    lfo.frequency.value = 0.7;
+    depth.gain.value = 0.006;
+    lfo.connect(depth).connect(d.delayTime);
+    lfo.start(0);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.5;
+    input.connect(d).connect(wet).connect(out);
+  }
+  return input;
+}
+
+export async function renderManualMelodyBuffer(opts: {
   notes: GridNote[];
   steps: number;
   bpm: number;
   instrument: MelodicId;
   rhythm: string | null;
   repeats?: number;
-}): Promise<string> {
-  const { notes, steps, bpm, instrument, rhythm, repeats = 2 } = opts;
+  fx?: MelodyFx;
+}): Promise<AudioBuffer> {
+  const {
+    notes,
+    steps,
+    bpm,
+    instrument,
+    rhythm,
+    repeats = 2,
+    fx = { reverb: false, delay: false, chorus: false },
+  } = opts;
   const eighth = 30 / bpm;
-  const total = Math.max(2, steps * eighth * repeats + 1.5);
+  const total = Math.max(2, steps * eighth * repeats + 2.5);
   const sampleRate = 44100;
   const ctx = new OfflineAudioContext(2, Math.ceil(total * sampleRate), sampleRate);
 
-  const melody = new MelodyEngine(ctx);
+  const melody = new MelodyEngine(ctx, buildFxChain(ctx, fx));
   const def = rhythm ? new DefEngine(ctx as unknown as AudioContext) : null;
   const pattern = rhythm ? getRhythm(rhythm) : null;
 
@@ -62,7 +125,21 @@ export async function renderManualMelody(opts: {
     for (const n of notes) {
       const note = NOTES[n.row];
       if (!note) continue;
-      melody.playNote(note.freq, instrument, eighth * 1.6, base + n.step * eighth);
+      const at = base + n.step * eighth;
+      const fxKind = n.fx ?? "normal";
+      if (fxKind === "arpeggio") {
+        for (let i = 0; i < 4; i++) {
+          melody.playNote(
+            note.freq * Math.pow(2, [0, 4, 7, 12][i]! / 12),
+            instrument,
+            eighth * 0.4,
+            at + i * eighth * 0.25,
+          );
+        }
+      } else {
+        const mult = fxKind === "staccato" ? 0.5 : fxKind === "legato" ? 2.6 : 1.6;
+        melody.playNote(note.freq, instrument, eighth * mult, at);
+      }
     }
     if (def && pattern) {
       for (let s = 0; s < steps; s++) {
@@ -73,6 +150,17 @@ export async function renderManualMelody(opts: {
     }
   }
 
-  const rendered = await ctx.startRendering();
-  return URL.createObjectURL(encodeWav(rendered));
+  return ctx.startRendering();
+}
+
+export async function renderManualMelodyBlob(
+  opts: Parameters<typeof renderManualMelodyBuffer>[0],
+): Promise<Blob> {
+  return encodeWav(await renderManualMelodyBuffer(opts));
+}
+
+export async function renderManualMelody(
+  opts: Parameters<typeof renderManualMelodyBuffer>[0],
+): Promise<string> {
+  return URL.createObjectURL(await renderManualMelodyBlob(opts));
 }
