@@ -322,6 +322,8 @@ export function SacredGenerator() {
             </Button>
           </div>
         </div>
+        )}
+
 
         {url && (
           <div className="space-y-3">
