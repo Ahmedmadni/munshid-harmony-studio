@@ -43,6 +43,18 @@ function makeImpulse(ctx: AudioContext, seconds = 2.4, decay = 2.6) {
   return impulse;
 }
 
+/** منحنى التشويش / distortion transfer curve (0..1 drive) */
+function makeDistortionCurve(drive: number) {
+  const k = drive * 100;
+  const n = 1024;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
+  }
+  return curve;
+}
+
 export type VocalChain = {
   ctx: AudioContext;
   stream: MediaStream;
