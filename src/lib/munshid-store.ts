@@ -44,6 +44,11 @@ type State = {
   bpm: number;
   instruments: string[];
   duration: number;
+  seed: number;
+  rhythm: string;
+  pitch: number; // بنصف الدرجة
+  percussion: boolean; // طبقة الدف في المقطوعة
+  defDuringRecording: boolean; // إيقاع الدف أثناء التسجيل
   effects: Effects;
   vocalUrl: string | null;
   setStatus: (s: AppStatus) => void;
@@ -54,6 +59,11 @@ type State = {
   setBpm: (n: number) => void;
   toggleInstrument: (i: string) => void;
   setDuration: (n: number) => void;
+  setSeed: (n: number) => void;
+  setRhythm: (r: string) => void;
+  setPitch: (n: number) => void;
+  setPercussion: (b: boolean) => void;
+  setDefDuringRecording: (b: boolean) => void;
   setEffect: <K extends keyof Effects>(k: K, v: Effects[K]) => void;
   setVocalUrl: (u: string | null) => void;
 };
@@ -67,6 +77,11 @@ export const useMunshid = create<State>((set) => ({
   bpm: 88,
   instruments: ["oud"],
   duration: 30,
+  seed: 1,
+  rhythm: "inshad",
+  pitch: 0,
+  percussion: true,
+  defDuringRecording: true,
   effects: defaultEffects,
   vocalUrl: null,
   setStatus: (status) => set({ status }),
@@ -82,6 +97,11 @@ export const useMunshid = create<State>((set) => ({
         : [...s.instruments, i],
     })),
   setDuration: (duration) => set({ duration }),
+  setSeed: (seed) => set({ seed }),
+  setRhythm: (rhythm) => set({ rhythm }),
+  setPitch: (pitch) => set({ pitch }),
+  setPercussion: (percussion) => set({ percussion }),
+  setDefDuringRecording: (defDuringRecording) => set({ defDuringRecording }),
   setEffect: (k, v) => set((s) => ({ effects: { ...s.effects, [k]: v } })),
   setVocalUrl: (vocalUrl) => set({ vocalUrl }),
 }));
@@ -96,6 +116,7 @@ export const STATUS_LABEL: Record<AppStatus, string> = {
 export const INSTRUMENTS: { id: string; label: string }[] = [
   { id: "oud", label: "عود" },
   { id: "qanun", label: "قانون" },
+  { id: "nay", label: "ناي" },
   { id: "piano", label: "بيانو" },
   { id: "electronic", label: "إلكتروني" },
 ];
