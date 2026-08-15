@@ -313,7 +313,13 @@ export function ManualComposer() {
     }
   };
 
-  const savedCount = typeof window === "undefined" ? 0 : listTemplates().length;
+  const [savedCount, setSavedCount] = useState(0);
+  useEffect(() => {
+    const sync = () => setSavedCount(listTemplates().length);
+    sync();
+    window.addEventListener("munshid:templates", sync);
+    return () => window.removeEventListener("munshid:templates", sync);
+  }, []);
 
   return (
     <div className="space-y-6">
