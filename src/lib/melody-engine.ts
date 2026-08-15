@@ -1,0 +1,110 @@
+/**
+ * محرك النغم الحي / Live melodic engine.
+ * يعزف النغمات فوراً عند الضغط، ويشغّل اللحن المبني يدوياً.
+ */
+
+export type MelodicId = "oud" | "qanun" | "nay" | "violin" | "santur" | "piano";
+
+export const MELODIC_INSTRUMENTS: { id: MelodicId; label: string; emoji: string }[] = [
+  { id: "oud", label: "عود", emoji: "🎸" },
+  { id: "qanun", label: "قانون", emoji: "🎹" },
+  { id: "nay", label: "ناي", emoji: "🎷" },
+  { id: "violin", label: "كمان", emoji: "🎻" },
+  { id: "santur", label: "سنطور", emoji: "🎵" },
+  { id: "piano", label: "بيانو", emoji: "🎼" },
+];
+
+/** نغمات السلّم مع أرباع الأنغام العربية / notes incl. Arabic quarter tones */
+export type Note = { name: string; freq: number; quarter?: boolean; midi: number };
+
+export const NOTES: Note[] = [
+  { name: "دو", freq: 261.63, midi: 60 },
+  { name: "دو#", freq: 277.18, midi: 61 },
+  { name: "ري", freq: 293.66, midi: 62 },
+  { name: "ري نصف بيمول", freq: 285.3, quarter: true, midi: 62 },
+  { name: "ري#", freq: 311.13, midi: 63 },
+  { name: "مي", freq: 329.63, midi: 64 },
+  { name: "مي نصف بيمول", freq: 320.24, quarter: true, midi: 64 },
+  { name: "فا", freq: 349.23, midi: 65 },
+  { name: "فا#", freq: 369.99, midi: 66 },
+  { name: "صول", freq: 392.0, midi: 67 },
+  { name: "صول#", freq: 415.3, midi: 68 },
+  { name: "لا", freq: 440.0, midi: 69 },
+  { name: "سي نصف بيمول", freq: 479.82, quarter: true, midi: 71 },
+  { name: "سي", freq: 493.88, midi: 71 },
+];
+
+const TIMBRE: Record<MelodicId, { type: OscillatorType; harm: number; decay: number }> = {
+  oud: { type: "triangle", harm: 0.35, decay: 3.4 },
+  qanun: { type: "square", harm: 0.25, decay: 4.2 },
+  nay: { type: "sine", harm: 0.12, decay: 1.6 },
+  violin: { type: "sawtooth", harm: 0.2, decay: 1.2 },
+  santur: { type: "triangle", harm: 0.45, decay: 5.5 },
+  piano: { type: "sine", harm: 0.5, decay: 3.8 },
+};
+
+export class MelodyEngine {
+  private ctx: AudioContext;
+  private bus: GainNode;
+
+  constructor(ctx: AudioContext, destination?: AudioNode) {
+    this.ctx = ctx;
+    this.bus = ctx.createGain();
+    this.bus.gain.value = 0.55;
+    this.bus.connect(destination ?? ctx.destination);
+  }
+
+  get context() {
+    return this.ctx;
+  }
+
+  /** عزف نغمة واحدة / play a single note */
+  playNote(frequency: number, instrument: MelodicId = "oud", duration = 0.6, delay = 0) {
+    const t = this.ctx.currentTime + delay;
+    const spec = TIMBRE[instrument] ?? TIMBRE.oud;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.7, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + duration);
+    gain.connect(this.bus);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = spec.type;
+    osc.frequency.setValueAtTime(frequency, t);
+    osc.connect(gain);
+    osc.start(t);
+    osc.stop(t + duration + 0.05);
+
+    // توافقي علوي لإثراء الجرس / upper harmonic for a richer timbre
+    const harm = this.ctx.createOscillator();
+    harm.type = "sine";
+    harm.frequency.setValueAtTime(frequency * 2, t);
+    const hg = this.ctx.createGain();
+    hg.gain.setValueAtTime(0, t);
+    hg.gain.linearRampToValueAtTime(spec.harm * 0.5, t + 0.02);
+    hg.gain.exponentialRampToValueAtTime(0.0005, t + duration * 0.8);
+    harm.connect(hg).connect(this.bus);
+    harm.start(t);
+    harm.stop(t + duration + 0.05);
+  }
+
+  /** نغمة ربعية بالسنت / quarter-tone shift in cents */
+  playQuarterNote(
+    baseFrequency: number,
+    quarter: "neutral" | "half_flat" | "half_sharp",
+    instrument: MelodicId = "oud",
+    duration = 0.6,
+  ) {
+    const cents = quarter === "half_flat" ? -50 : quarter === "half_sharp" ? 50 : 0;
+    this.playNote(baseFrequency * Math.pow(2, cents / 1200), instrument, duration);
+  }
+
+  setVolume(v: number) {
+    this.bus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+  }
+
+  dispose() {
+    this.bus.disconnect();
+  }
+}
