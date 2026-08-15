@@ -151,9 +151,36 @@ export function SacredGenerator() {
       </CardHeader>
 
       <CardContent className="space-y-8">
+        <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-secondary/30 p-1">
+          <button
+            type="button"
+            onClick={() => setMode("manual")}
+            className={cn(
+              "min-h-11 rounded-lg font-display text-base transition-colors",
+              mode === "manual" ? "bg-primary/20 text-primary" : "text-muted-foreground",
+            )}
+          >
+            🖐️ تحكم يدوي
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("ai")}
+            className={cn(
+              "min-h-11 rounded-lg font-display text-base transition-colors",
+              mode === "ai" ? "bg-accent/20 text-accent" : "text-muted-foreground",
+            )}
+          >
+            🤖 ذكاء اصطناعي
+          </button>
+        </div>
+
+        {mode === "manual" && <ManualComposer />}
+
+        {mode === "ai" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* التوليد الذكي / AI generation */}
           <div className="space-y-5 rounded-xl border border-accent/25 bg-accent/5 p-5">
+
             <h3 className="flex items-center gap-2 font-display text-lg text-accent">
               <Sparkles className="size-4" /> التوليد الذكي
             </h3>
