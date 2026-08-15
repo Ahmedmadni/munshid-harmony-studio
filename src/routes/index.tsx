@@ -31,7 +31,9 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const step = useMunshid(useShallow((state) => ({ step: state.step }))).step;
+  const { step, tahajjud } = useMunshid(
+    useShallow((state) => ({ step: state.step, tahajjud: state.tahajjud })),
+  );
 
   const stepPanels = [
     <SmartListener key="listen" />,
@@ -40,9 +42,15 @@ function Home() {
   ];
 
   return (
-    <div className="min-h-screen bg-background">
+    <div
+      className={
+        tahajjud
+          ? "min-h-screen bg-background transition-all duration-500 brightness-75 contrast-[1.05]"
+          : "min-h-screen bg-background transition-all duration-500"
+      }
+    >
       <StatusBar />
-      <main className="mx-auto max-w-5xl px-5 py-6">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-5">
         <StepsWizard />
         <div className="mt-8">{stepPanels[step] ?? stepPanels[0]}</div>
       </main>

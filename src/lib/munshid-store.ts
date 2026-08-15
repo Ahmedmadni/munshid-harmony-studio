@@ -23,6 +23,8 @@ export type Effects = {
   reverb: number; // 0-100 %
   delay: number; // 0-100 %
   compression: number; // 0-100 %
+  chorus: number; // 0-100 % تضخيم الصوت
+  distortion: number; // 0-100 % تأثير قوي
   highPass: number; // Hz
   lowPass: number; // Hz
 };
@@ -31,9 +33,23 @@ export const defaultEffects: Effects = {
   reverb: 25,
   delay: 15,
   compression: 40,
+  chorus: 0,
+  distortion: 0,
   highPass: 90,
   lowPass: 14000,
 };
+
+/** وضعية التهجد: إضاءة خافتة وصدى عميق / night mode preset */
+export const tahajjudEffects: Effects = {
+  reverb: 70,
+  delay: 35,
+  compression: 55,
+  chorus: 20,
+  distortion: 0,
+  highPass: 110,
+  lowPass: 11000,
+};
+
 
 type State = {
   status: AppStatus;
@@ -50,6 +66,7 @@ type State = {
   percussion: boolean; // طبقة الدف في المقطوعة
   defDuringRecording: boolean; // إيقاع الدف أثناء التسجيل
   effects: Effects;
+  tahajjud: boolean;
   vocalUrl: string | null;
   setStatus: (s: AppStatus) => void;
   setStep: (n: number) => void;
@@ -65,6 +82,7 @@ type State = {
   setPercussion: (b: boolean) => void;
   setDefDuringRecording: (b: boolean) => void;
   setEffect: <K extends keyof Effects>(k: K, v: Effects[K]) => void;
+  setTahajjud: (b: boolean) => void;
   setVocalUrl: (u: string | null) => void;
 };
 
@@ -83,6 +101,7 @@ export const useMunshid = create<State>((set) => ({
   percussion: true,
   defDuringRecording: true,
   effects: defaultEffects,
+  tahajjud: false,
   vocalUrl: null,
   setStatus: (status) => set({ status }),
   setStep: (step) => set({ step }),
@@ -103,6 +122,8 @@ export const useMunshid = create<State>((set) => ({
   setPercussion: (percussion) => set({ percussion }),
   setDefDuringRecording: (defDuringRecording) => set({ defDuringRecording }),
   setEffect: (k, v) => set((s) => ({ effects: { ...s.effects, [k]: v } })),
+  setTahajjud: (tahajjud) =>
+    set({ tahajjud, effects: tahajjud ? tahajjudEffects : defaultEffects }),
   setVocalUrl: (vocalUrl) => set({ vocalUrl }),
 }));
 

@@ -8,6 +8,24 @@ import { useMunshid } from "@/lib/munshid-store";
 
 const LISTEN_SECONDS = 15;
 
+/** درجات المقامات لعرضها بيانياً / maqam degrees for the visual chart */
+const MAQAM_NOTES: Record<string, string[]> = {
+  بياتي: ["ره", "مي♭", "فا", "صول", "لا", "سي♭", "دو"],
+  حجاز: ["ره", "مي♭", "فا♯", "صول", "لا", "سي♭", "دو"],
+  راست: ["دو", "ره", "مي½♭", "فا", "صول", "لا", "سي½♭"],
+  نهاوند: ["دو", "ره", "مي♭", "فا", "صول", "لا♭", "سي♭"],
+  صبا: ["ره", "مي♭", "فا", "صول♭", "لا", "سي♭", "دو"],
+};
+
+const DEFAULT_NOTES = ["دو", "ره", "مي", "فا", "صول", "لا", "سي"];
+
+/** شدّة كل درجة بشكل ثابت حسب المقام / stable intensity per degree */
+function noteIntensity(maqam: string, index: number) {
+  let h = 0;
+  for (let i = 0; i < maqam.length; i++) h = (h * 31 + maqam.charCodeAt(i) + index * 7) % 997;
+  return 0.35 + (h % 65) / 100;
+}
+
 /**
  * المستمع الذكي: تسجيل 15 ثانية أو رفع ملف، ثم إرسال الصوت للتحليل.
  * Smart listener: 15s capture or file upload, then POST to /api/gemini-analyze.
@@ -128,6 +146,25 @@ export function SmartListener() {
               مقام {analysis.maqam} — إيقاع {analysis.iqaa}
             </p>
             <p className="mt-1 text-muted-foreground">{analysis.description}</p>
+
+            <div className="mt-4">
+              <h4 className="font-display text-primary">النغمات المستخدمة</h4>
+              <div className="mt-3 flex items-end gap-1.5">
+                {(MAQAM_NOTES[analysis.maqam] ?? DEFAULT_NOTES).map((note, i) => {
+                  const intensity = noteIntensity(analysis.maqam, i);
+                  return (
+                    <div key={note + i} className="flex flex-1 flex-col items-center gap-1">
+                      <div
+                        className="w-full rounded-t-lg bg-primary/40"
+                        style={{ height: `${Math.round(intensity * 80)}px` }}
+                      />
+                      <span className="text-[11px] text-muted-foreground">{note}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
           </div>
         )}
       </CardContent>
