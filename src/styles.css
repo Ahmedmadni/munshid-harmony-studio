@@ -137,3 +137,8 @@
   }
 }
 
+@utility font-cairo {
+  font-family: var(--font-body);
+}
+
+
