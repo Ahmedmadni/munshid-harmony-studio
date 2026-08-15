@@ -44,10 +44,10 @@ const TIMBRE: Record<MelodicId, { type: OscillatorType; harm: number; decay: num
 };
 
 export class MelodyEngine {
-  private ctx: AudioContext;
+  private ctx: BaseAudioContext;
   private bus: GainNode;
 
-  constructor(ctx: AudioContext, destination?: AudioNode) {
+  constructor(ctx: BaseAudioContext, destination?: AudioNode) {
     this.ctx = ctx;
     this.bus = ctx.createGain();
     this.bus.gain.value = 0.55;
