@@ -66,6 +66,7 @@ type State = {
   percussion: boolean; // طبقة الدف في المقطوعة
   defDuringRecording: boolean; // إيقاع الدف أثناء التسجيل
   effects: Effects;
+  tahajjud: boolean;
   vocalUrl: string | null;
   setStatus: (s: AppStatus) => void;
   setStep: (n: number) => void;
