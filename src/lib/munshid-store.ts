@@ -82,6 +82,7 @@ type State = {
   setPercussion: (b: boolean) => void;
   setDefDuringRecording: (b: boolean) => void;
   setEffect: <K extends keyof Effects>(k: K, v: Effects[K]) => void;
+  setTahajjud: (b: boolean) => void;
   setVocalUrl: (u: string | null) => void;
 };
 
