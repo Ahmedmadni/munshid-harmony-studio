@@ -127,7 +127,7 @@ export class DefEngine {
     for (const { id } of PERC_TYPES) {
       const samples = renderPercussion(id, ctx.sampleRate);
       const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-      buffer.copyToChannel(samples, 0);
+      buffer.getChannelData(0).set(samples);
       this.buffers.set(id, buffer);
     }
   }
