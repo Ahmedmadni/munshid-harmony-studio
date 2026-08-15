@@ -8,6 +8,24 @@ import { useMunshid } from "@/lib/munshid-store";
 
 const LISTEN_SECONDS = 15;
 
+/** درجات المقامات لعرضها بيانياً / maqam degrees for the visual chart */
+const MAQAM_NOTES: Record<string, string[]> = {
+  بياتي: ["ره", "مي♭", "فا", "صول", "لا", "سي♭", "دو"],
+  حجاز: ["ره", "مي♭", "فا♯", "صول", "لا", "سي♭", "دو"],
+  راست: ["دو", "ره", "مي½♭", "فا", "صول", "لا", "سي½♭"],
+  نهاوند: ["دو", "ره", "مي♭", "فا", "صول", "لا♭", "سي♭"],
+  صبا: ["ره", "مي♭", "فا", "صول♭", "لا", "سي♭", "دو"],
+};
+
+const DEFAULT_NOTES = ["دو", "ره", "مي", "فا", "صول", "لا", "سي"];
+
+/** شدّة كل درجة بشكل ثابت حسب المقام / stable intensity per degree */
+function noteIntensity(maqam: string, index: number) {
+  let h = 0;
+  for (let i = 0; i < maqam.length; i++) h = (h * 31 + maqam.charCodeAt(i) + index * 7) % 997;
+  return 0.35 + (h % 65) / 100;
+}
+
 /**
  * المستمع الذكي: تسجيل 15 ثانية أو رفع ملف، ثم إرسال الصوت للتحليل.
  * Smart listener: 15s capture or file upload, then POST to /api/gemini-analyze.
