@@ -101,6 +101,7 @@ export const useMunshid = create<State>((set) => ({
   percussion: true,
   defDuringRecording: true,
   effects: defaultEffects,
+  tahajjud: false,
   vocalUrl: null,
   setStatus: (status) => set({ status }),
   setStep: (step) => set({ step }),
