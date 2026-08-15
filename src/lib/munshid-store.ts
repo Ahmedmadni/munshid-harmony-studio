@@ -122,6 +122,8 @@ export const useMunshid = create<State>((set) => ({
   setPercussion: (percussion) => set({ percussion }),
   setDefDuringRecording: (defDuringRecording) => set({ defDuringRecording }),
   setEffect: (k, v) => set((s) => ({ effects: { ...s.effects, [k]: v } })),
+  setTahajjud: (tahajjud) =>
+    set({ tahajjud, effects: tahajjud ? tahajjudEffects : defaultEffects }),
   setVocalUrl: (vocalUrl) => set({ vocalUrl }),
 }));
 
