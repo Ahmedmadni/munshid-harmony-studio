@@ -19,6 +19,7 @@ import { synthesizeInstrumental } from "@/lib/instrumental";
 import { PERC_TYPES, RHYTHMS, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
 import { cn } from "@/lib/utils";
+import { ManualComposer } from "@/components/ManualComposer";
 
 /**
  * المولّد الشرعي: توليد ذكي + تحكم يدوي كامل ببناء المقطوعة.
@@ -48,6 +49,7 @@ export function SacredGenerator() {
     setPercussion,
   } = useMunshid();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [mode, setMode] = useState<"manual" | "ai">("manual");
 
   const render = (nextSeed: number) => {
     if (!analysis) return null;
