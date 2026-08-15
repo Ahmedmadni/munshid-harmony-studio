@@ -146,6 +146,25 @@ export function SmartListener() {
               مقام {analysis.maqam} — إيقاع {analysis.iqaa}
             </p>
             <p className="mt-1 text-muted-foreground">{analysis.description}</p>
+
+            <div className="mt-4">
+              <h4 className="font-display text-primary">النغمات المستخدمة</h4>
+              <div className="mt-3 flex items-end gap-1.5">
+                {(MAQAM_NOTES[analysis.maqam] ?? DEFAULT_NOTES).map((note, i) => {
+                  const intensity = noteIntensity(analysis.maqam, i);
+                  return (
+                    <div key={note + i} className="flex flex-1 flex-col items-center gap-1">
+                      <div
+                        className="w-full rounded-t-lg bg-primary/40"
+                        style={{ height: `${Math.round(intensity * 80)}px` }}
+                      />
+                      <span className="text-[11px] text-muted-foreground">{note}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
           </div>
         )}
       </CardContent>
