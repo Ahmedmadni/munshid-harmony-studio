@@ -7,13 +7,15 @@
  * instrumental render and the live playback engine.
  */
 
-export type PercType = "دف" | "دف_ثقيل" | "مرواس" | "طبل";
+export type PercType = "دف" | "دف_ثقيل" | "مرواس" | "طبل" | "رق" | "صاجات";
 
 export const PERC_TYPES: { id: PercType; label: string; emoji: string }[] = [
   { id: "دف", label: "دف", emoji: "🪘" },
   { id: "دف_ثقيل", label: "دف ثقيل", emoji: "🥁" },
   { id: "مرواس", label: "مرواس", emoji: "🎵" },
   { id: "طبل", label: "طبل", emoji: "🛢️" },
+  { id: "رق", label: "رق", emoji: "🔔" },
+  { id: "صاجات", label: "صاجات", emoji: "✨" },
 ];
 
 /** نمط إيقاعي: مواضع بوحدة الثُمن / rhythm pattern: positions in eighth notes */
@@ -98,6 +100,8 @@ export function renderPercussion(type: PercType, sampleRate: number): Float32Arr
     دف_ثقيل: { dur: 0.45, tone: 96, ring: 165, decay: 9, noise: 0.18 },
     مرواس: { dur: 0.14, tone: 520, ring: 1250, decay: 38, noise: 0.55 },
     طبل: { dur: 0.55, tone: 68, ring: 120, decay: 7, noise: 0.12 },
+    رق: { dur: 0.18, tone: 760, ring: 1900, decay: 34, noise: 0.75 },
+    صاجات: { dur: 0.3, tone: 2100, ring: 3600, decay: 16, noise: 0.9 },
   };
   const s = spec[type];
   const len = Math.floor(sampleRate * s.dur);
