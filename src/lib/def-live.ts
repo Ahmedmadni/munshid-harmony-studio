@@ -7,6 +7,11 @@ let engine: DefEngine | null = null;
 export function getDefEngine(): DefEngine {
   if (!ctx) ctx = new AudioContext();
   void ctx.resume();
-  if (!engine) engine = new DefEngine(ctx);
+  if (!engine) {
+    engine = new DefEngine(ctx);
+    // تحميل العينات الحقيقية إن وُجدت، وإلا يبقى الصوت المركّب المحسّن
+    void engine.preloadSamples();
+  }
   return engine;
 }
+

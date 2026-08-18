@@ -297,9 +297,22 @@ export function SacredGenerator() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="ghost" size="sm" className="mt-2" onClick={previewRhythm}>
-                🪘 معاينة الإيقاع
-              </Button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="ghost" size="sm" onClick={previewRhythm}>
+                  🪘 معاينة الإيقاع
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => getDefEngine().playRoll(bpm, 1.2)}
+                >
+                  🌀 رول دف
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => getDefEngine().playFlam()}>
+                  💥 فلام
+                </Button>
+              </div>
+
             </div>
 
             <div>
