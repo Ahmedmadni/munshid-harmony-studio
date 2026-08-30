@@ -130,11 +130,21 @@ export function SacredGenerator() {
   const previewRhythm = () => {
     try {
       const engine = getDefEngine();
+      engine.setHumanize(humanize / 100);
       engine.startRhythm(rhythm, bpm, 0.85);
       setTimeout(() => engine.stopRhythm(), 6000);
       toast.success("معاينة الإيقاع (٦ ثوانٍ)");
     } catch {
       toast.error("تعذّر تشغيل الإيقاع");
+    }
+  };
+
+  const changeHumanize = (v: number) => {
+    setHumanize(v);
+    try {
+      getDefEngine().setHumanize(v / 100);
+    } catch {
+      /* المحرك غير جاهز بعد */
     }
   };
 
