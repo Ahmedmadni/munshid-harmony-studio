@@ -61,6 +61,10 @@ export class MelodyEngine {
   /** عزف نغمة واحدة / play a single note */
   playNote(frequency: number, instrument: MelodicId = "oud", duration = 0.6, delay = 0) {
     const t = this.ctx.currentTime + delay;
+    if (instrument === "piano") {
+      this.playPiano(frequency, Math.max(duration, 0.35), t);
+      return;
+    }
     const spec = TIMBRE[instrument] ?? TIMBRE.oud;
 
     const gain = this.ctx.createGain();
@@ -68,6 +72,7 @@ export class MelodyEngine {
     gain.gain.linearRampToValueAtTime(0.7, t + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0008, t + duration);
     gain.connect(this.bus);
+
 
     const osc = this.ctx.createOscillator();
     osc.type = spec.type;
@@ -88,6 +93,67 @@ export class MelodyEngine {
     harm.start(t);
     harm.stop(t + duration + 0.05);
   }
+  /**
+   * صوت بيانو واقعي: مطارق + توافقيات غير متناسقة + رنين الأوتار.
+   * Realistic piano: hammer noise, inharmonic partials, string resonance.
+   */
+  private playPiano(freq: number, duration: number, t: number) {
+    const release = Math.min(duration * 1.9 + 0.6, 6);
+
+    // جسم النغمة / body filter
+    const body = this.ctx.createBiquadFilter();
+    body.type = "lowpass";
+    body.frequency.setValueAtTime(Math.min(9000, freq * 12), t);
+    body.frequency.exponentialRampToValueAtTime(Math.max(600, freq * 3), t + release);
+    body.Q.value = 0.6;
+    body.connect(this.bus);
+
+    const partials = [1, 2, 3, 4, 5, 6];
+    const amps = [1, 0.5, 0.26, 0.14, 0.07, 0.035];
+    const B = 0.0004; // معامل عدم التناسق / inharmonicity
+
+    partials.forEach((n, i) => {
+      const f = freq * n * Math.sqrt(1 + B * n * n);
+      if (f > 16000) return;
+      const decay = release / (1 + i * 0.55);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.42 * amps[i], t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      g.connect(body);
+
+      const osc = this.ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, t);
+      // انزلاق بسيط للنبرة عند الضرب / slight pitch drop after the strike
+      osc.frequency.exponentialRampToValueAtTime(f * 0.999, t + 0.25);
+      osc.detune.value = (i % 2 === 0 ? 1 : -1) * (1.5 + i);
+      osc.connect(g);
+      osc.start(t);
+      osc.stop(t + decay + 0.05);
+    });
+
+    // ضربة المطرقة / hammer transient
+    const noiseLen = Math.floor(this.ctx.sampleRate * 0.05);
+    const buf = this.ctx.createBuffer(1, noiseLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / noiseLen, 3);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = "bandpass";
+    hp.frequency.value = Math.min(6000, freq * 6);
+    hp.Q.value = 0.8;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.12, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    src.connect(hp).connect(ng).connect(this.bus);
+    src.start(t);
+    src.stop(t + 0.06);
+  }
+
 
   /** نغمة ربعية بالسنت / quarter-tone shift in cents */
   playQuarterNote(
