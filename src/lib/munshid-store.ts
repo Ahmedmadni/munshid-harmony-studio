@@ -65,6 +65,7 @@ type State = {
   pitch: number; // بنصف الدرجة
   percussion: boolean; // طبقة الدف في المقطوعة
   defDuringRecording: boolean; // إيقاع الدف أثناء التسجيل
+  humanize: number; // شدة العشوائية المحسوبة 0-100 %
   effects: Effects;
   tahajjud: boolean;
   vocalUrl: string | null;
