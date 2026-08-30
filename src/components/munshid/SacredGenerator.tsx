@@ -47,6 +47,8 @@ export function SacredGenerator() {
     setPitch,
     percussion,
     setPercussion,
+    humanize,
+    setHumanize,
   } = useMunshid();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [mode, setMode] = useState<"manual" | "ai">("manual");
