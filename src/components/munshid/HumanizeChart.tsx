@@ -43,7 +43,7 @@ export function HumanizeChart({ active }: { active: boolean }) {
           </span>
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" dir="ltr">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ direction: "ltr" }}>
         <line x1={0} y1={mid} x2={W} y2={mid} className="stroke-border" strokeWidth={1} />
         {devs.length === 0 && (
           <text x={W / 2} y={mid + 4} textAnchor="middle" className="fill-muted-foreground" fontSize={10}>
