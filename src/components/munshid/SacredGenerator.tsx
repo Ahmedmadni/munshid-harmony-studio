@@ -20,6 +20,7 @@ import { PERC_TYPES, RHYTHMS, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
 import { cn } from "@/lib/utils";
 import { ManualComposer } from "@/components/ManualComposer";
+import { HumanizeChart } from "./HumanizeChart";
 
 /**
  * المولّد الشرعي: توليد ذكي + تحكم يدوي كامل ببناء المقطوعة.
@@ -343,6 +344,23 @@ export function SacredGenerator() {
                 onValueChange={([v]) => setPitch(v ?? pitch)}
               />
             </div>
+
+            <div>
+              <div className="mb-3 flex items-center justify-between text-sm">
+                <span>العشوائية المحسوبة (Humanization)</span>
+                <span className="font-display text-primary">{humanize}٪</span>
+              </div>
+              <Slider
+                dir="rtl"
+                min={0}
+                max={100}
+                step={5}
+                value={[humanize]}
+                onValueChange={([v]) => changeHumanize(v ?? humanize)}
+              />
+            </div>
+
+            <HumanizeChart active={mode === "ai"} />
 
             <Button className="w-full" onClick={buildManual}>
               🎵 بناء المقطوعة
