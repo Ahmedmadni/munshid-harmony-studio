@@ -61,6 +61,10 @@ export class MelodyEngine {
   /** عزف نغمة واحدة / play a single note */
   playNote(frequency: number, instrument: MelodicId = "oud", duration = 0.6, delay = 0) {
     const t = this.ctx.currentTime + delay;
+    if (instrument === "piano") {
+      this.playPiano(frequency, Math.max(duration, 0.35), t);
+      return;
+    }
     const spec = TIMBRE[instrument] ?? TIMBRE.oud;
 
     const gain = this.ctx.createGain();
@@ -68,6 +72,7 @@ export class MelodyEngine {
     gain.gain.linearRampToValueAtTime(0.7, t + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0008, t + duration);
     gain.connect(this.bus);
+
 
     const osc = this.ctx.createOscillator();
     osc.type = spec.type;
