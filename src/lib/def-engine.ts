@@ -411,11 +411,21 @@ export class DefEngine {
     const schedule = () => {
       while (nextBar < this.ctx.currentTime + 0.6) {
         for (const hit of rhythm.hits) {
-          const at = nextBar + hit.pos * eighth - this.ctx.currentTime;
+          // ---- Humanization: عشوائية محسوبة دون تغيير النمط ----
+          // التوقيت: انحراف غاوسي صغير؛ الضربات الثقيلة (pos 0) أثبت من الخفيفة
+          const isDownbeat = hit.pos === 0;
+          const sigmaMs = isDownbeat ? 3 : 9;
+          const timingJitter = (this.gaussian() * sigmaMs) / 1000;
+          // القوة: تباين عشوائي ±8% مع «تنفّس» بطيء بين الدورات
+          const cycleBreath = 0.96 + 0.04 * Math.sin((barIndex / 4) * Math.PI * 2 + hit.pos);
+          const velJitter = 0.92 + Math.random() * 0.16;
+          const vel = hit.vel * volume * velJitter * cycleBreath;
+
+          const at = nextBar + hit.pos * eighth + timingJitter - this.ctx.currentTime;
           if (at < 0) continue;
           // فلام على الضربة الأولى كل أربع دورات لإحساس الحضرة الحي
-          if (hit.pos === 0 && barIndex % 4 === 3) this.playFlam(hit.type, hit.vel * volume, at);
-          else this.playDef(hit.type, hit.vel * volume * (0.92 + Math.random() * 0.16), at);
+          if (isDownbeat && barIndex % 4 === 3) this.playFlam(hit.type, vel, at);
+          else this.playDef(hit.type, vel, at);
         }
         nextBar += bar;
         barIndex++;
@@ -423,6 +433,14 @@ export class DefEngine {
     };
     schedule();
     this.timer = setInterval(schedule, 200);
+  }
+
+  /** مولّد غاوسي (Box–Muller) لانحراف توقيت طبيعي / gaussian jitter in ~[-1,1] */
+  private gaussian(): number {
+    const u = Math.max(Math.random(), 1e-9);
+    const v = Math.random();
+    const g = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    return Math.max(-1.5, Math.min(1.5, g * 0.5)); // قصّ الأذيال البعيدة
   }
 
   stopRhythm() {
