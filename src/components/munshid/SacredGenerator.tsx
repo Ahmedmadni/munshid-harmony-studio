@@ -20,6 +20,7 @@ import { PERC_TYPES, RHYTHMS, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
 import { cn } from "@/lib/utils";
 import { ManualComposer } from "@/components/ManualComposer";
+import { HumanizeChart } from "./HumanizeChart";
 
 /**
  * المولّد الشرعي: توليد ذكي + تحكم يدوي كامل ببناء المقطوعة.
@@ -47,6 +48,8 @@ export function SacredGenerator() {
     setPitch,
     percussion,
     setPercussion,
+    humanize,
+    setHumanize,
   } = useMunshid();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [mode, setMode] = useState<"manual" | "ai">("manual");
@@ -128,11 +131,21 @@ export function SacredGenerator() {
   const previewRhythm = () => {
     try {
       const engine = getDefEngine();
+      engine.setHumanize(humanize / 100);
       engine.startRhythm(rhythm, bpm, 0.85);
       setTimeout(() => engine.stopRhythm(), 6000);
       toast.success("معاينة الإيقاع (٦ ثوانٍ)");
     } catch {
       toast.error("تعذّر تشغيل الإيقاع");
+    }
+  };
+
+  const changeHumanize = (v: number) => {
+    setHumanize(v);
+    try {
+      getDefEngine().setHumanize(v / 100);
+    } catch {
+      /* المحرك غير جاهز بعد */
     }
   };
 
@@ -331,6 +344,23 @@ export function SacredGenerator() {
                 onValueChange={([v]) => setPitch(v ?? pitch)}
               />
             </div>
+
+            <div>
+              <div className="mb-3 flex items-center justify-between text-sm">
+                <span>العشوائية المحسوبة (Humanization)</span>
+                <span className="font-display text-primary">{humanize}٪</span>
+              </div>
+              <Slider
+                dir="rtl"
+                min={0}
+                max={100}
+                step={5}
+                value={[humanize]}
+                onValueChange={([v]) => changeHumanize(v ?? humanize)}
+              />
+            </div>
+
+            <HumanizeChart active={mode === "ai"} />
 
             <Button className="w-full" onClick={buildManual}>
               🎵 بناء المقطوعة

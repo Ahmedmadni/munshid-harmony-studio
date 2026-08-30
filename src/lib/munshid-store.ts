@@ -65,6 +65,7 @@ type State = {
   pitch: number; // بنصف الدرجة
   percussion: boolean; // طبقة الدف في المقطوعة
   defDuringRecording: boolean; // إيقاع الدف أثناء التسجيل
+  humanize: number; // شدة العشوائية المحسوبة 0-100 %
   effects: Effects;
   tahajjud: boolean;
   vocalUrl: string | null;
@@ -81,6 +82,7 @@ type State = {
   setPitch: (n: number) => void;
   setPercussion: (b: boolean) => void;
   setDefDuringRecording: (b: boolean) => void;
+  setHumanize: (n: number) => void;
   setEffect: <K extends keyof Effects>(k: K, v: Effects[K]) => void;
   setTahajjud: (b: boolean) => void;
   setVocalUrl: (u: string | null) => void;
@@ -100,6 +102,7 @@ export const useMunshid = create<State>((set) => ({
   pitch: 0,
   percussion: true,
   defDuringRecording: true,
+  humanize: 60,
   effects: defaultEffects,
   tahajjud: false,
   vocalUrl: null,
@@ -121,6 +124,7 @@ export const useMunshid = create<State>((set) => ({
   setPitch: (pitch) => set({ pitch }),
   setPercussion: (percussion) => set({ percussion }),
   setDefDuringRecording: (defDuringRecording) => set({ defDuringRecording }),
+  setHumanize: (humanize) => set({ humanize }),
   setEffect: (k, v) => set((s) => ({ effects: { ...s.effects, [k]: v } })),
   setTahajjud: (tahajjud) =>
     set({ tahajjud, effects: tahajjud ? tahajjudEffects : defaultEffects }),

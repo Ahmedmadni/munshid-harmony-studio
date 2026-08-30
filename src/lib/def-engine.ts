@@ -399,6 +399,21 @@ export class DefEngine {
     this.playDef(type, volume, delay + 0.028);
   }
 
+  /** شدة العشوائية المحسوبة 0..1 / humanization intensity */
+  humanize = 0.6;
+
+  /** انحرافات آخر دورة مُجدولة للعرض البصري / last scheduled cycle deviations */
+  private lastCycle: { pos: number; timingMs: number; velFactor: number }[] = [];
+
+  setHumanize(v: number) {
+    this.humanize = Math.max(0, Math.min(1, v));
+  }
+
+  /** نسخة من انحرافات آخر دورة / snapshot of last cycle deviations */
+  getLastCycle() {
+    return this.lastCycle.map((d) => ({ ...d }));
+  }
+
   /** تشغيل دورة إيقاعية متكررة / start a looping rhythm */
   startRhythm(rhythmId: string, bpm: number, volume = 0.8) {
     this.stopRhythm();
@@ -410,23 +425,28 @@ export class DefEngine {
 
     const schedule = () => {
       while (nextBar < this.ctx.currentTime + 0.6) {
+        const h = this.humanize;
+        const cycleDevs: { pos: number; timingMs: number; velFactor: number }[] = [];
         for (const hit of rhythm.hits) {
           // ---- Humanization: عشوائية محسوبة دون تغيير النمط ----
           // التوقيت: انحراف غاوسي صغير؛ الضربات الثقيلة (pos 0) أثبت من الخفيفة
           const isDownbeat = hit.pos === 0;
-          const sigmaMs = isDownbeat ? 3 : 9;
+          const sigmaMs = (isDownbeat ? 3 : 9) * h;
           const timingJitter = (this.gaussian() * sigmaMs) / 1000;
-          // القوة: تباين عشوائي ±8% مع «تنفّس» بطيء بين الدورات
-          const cycleBreath = 0.96 + 0.04 * Math.sin((barIndex / 4) * Math.PI * 2 + hit.pos);
-          const velJitter = 0.92 + Math.random() * 0.16;
-          const vel = hit.vel * volume * velJitter * cycleBreath;
+          // القوة: تباين عشوائي ±8% (مضبوط بالشدة) مع «تنفّس» بطيء بين الدورات
+          const cycleBreath = 1 - 0.04 * h + 0.04 * h * Math.sin((barIndex / 4) * Math.PI * 2 + hit.pos);
+          const velJitter = 1 - 0.08 * h + Math.random() * 0.16 * h;
+          const velFactor = velJitter * cycleBreath;
+          const vel = hit.vel * volume * velFactor;
 
           const at = nextBar + hit.pos * eighth + timingJitter - this.ctx.currentTime;
+          cycleDevs.push({ pos: hit.pos, timingMs: timingJitter * 1000, velFactor });
           if (at < 0) continue;
           // فلام على الضربة الأولى كل أربع دورات لإحساس الحضرة الحي
           if (isDownbeat && barIndex % 4 === 3) this.playFlam(hit.type, vel, at);
           else this.playDef(hit.type, vel, at);
         }
+        this.lastCycle = cycleDevs;
         nextBar += bar;
         barIndex++;
       }
