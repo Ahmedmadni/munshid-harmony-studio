@@ -122,7 +122,7 @@ function encodeWav(buffer: AudioBuffer): Blob {
  * Backing is monitored only; it is introduced once at final export.
  *
  * This does not auto-detect audio hardware latency, match phonemes,
- * synthesize singers, or offer non-destructive multitrack persistent sessions.
+ * synthesize singers. Non-destructive trim settings edit clip boundaries but do\n * not re-encode or alter the recorded source blob.
  */
 export async function mixNasheedTakes(
   takes: VocalTake[],
@@ -165,11 +165,17 @@ export async function mixNasheedTakes(
     const src = ctx.createBufferSource();
     src.buffer = audio;
     const gain = ctx.createGain();
-    gain.gain.value = plan.gain * headroom;
+    const level = plan.gain * headroom;
+    // 8ms edit-boundary fades avoid audible clicks on hard vocal trims.
+    const fade = Math.min(0.008, plan.playSeconds / 3);
+    gain.gain.setValueAtTime(0, plan.startSeconds);
+    gain.gain.linearRampToValueAtTime(level, plan.startSeconds + fade);
+    gain.gain.setValueAtTime(level, plan.endSeconds - fade);
+    gain.gain.linearRampToValueAtTime(0, plan.endSeconds);
     const pan = ctx.createStereoPanner();
     pan.pan.value = plan.pan;
     src.connect(gain).connect(pan).connect(ctx.destination);
-    src.start(plan.startSeconds, plan.skipSeconds);
+    src.start(plan.startSeconds, plan.skipSeconds, plan.playSeconds);
   }
 
   if (backing && accompanimentGain > 0) {
