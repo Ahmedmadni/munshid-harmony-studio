@@ -12,6 +12,8 @@ import {
   normalizeTuning,
 } from "../src/lib/maqam-tuning.ts";
 import { generateMelody, synthesizeInstrumental } from "../src/lib/instrumental.ts";
+import { applyNoteCents, manualMidiCents } from "../src/lib/note-tuning.ts";
+import { buildMidi } from "../src/lib/midi-export.ts";
 
 const near = (actual, expected, precision = 0.0001) => {
   assert.ok(Math.abs(actual - expected) <= precision,
@@ -120,4 +122,22 @@ test("synthesizer emits a RIFF WAV for a short corrected maqam phrase", async ()
   } finally {
     URL.revokeObjectURL(url);
   }
+});
+
+test("manual note cents are identical for audio pitch and MIDI pitch bend", async () => {
+  const base = midiToFrequency(62);
+  near(applyNoteCents(base, 25), midiToFrequency(62.25));
+  const halfFlatBase = midiToFrequency(61.5);
+  near(applyNoteCents(halfFlatBase, 25), midiToFrequency(61.75));
+  assert.equal(manualMidiCents(true, 25), -25);
+  assert.equal(manualMidiCents(false, -25), -25);
+  const midi = await buildMidi([
+    { step: 0, midi: 62, length: 1, cents: manualMidiCents(true, 25) },
+    { step: 1, midi: 62, length: 1, cents: manualMidiCents(false, 25) },
+  ], 88).arrayBuffer();
+  const bytes = new Uint8Array(midi);
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 4)), "MThd");
+  assert.ok(bytes.includes(0xe1));
+  assert.ok(bytes.includes(0xe2));
+  assert.throws(() => applyNoteCents(base, 500), RangeError);
 });
