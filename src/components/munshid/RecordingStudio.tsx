@@ -13,6 +13,7 @@ import { PERC_TYPES, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
 import { applyMastering, downloadBlob, mixNasheedTakes } from "@/lib/mastering";
 import { defaultVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "@/lib/vocal-takes";
+import { loadVocalSession, saveVocalSession } from "@/lib/vocal-session";
 import {
   deleteRecording,
   listRecordings,
@@ -257,6 +258,31 @@ export function RecordingStudio() {
     setVocalTakes(next);
   };
 
+  const saveSession = async () => {
+    if (!vocalTakes.length || recording) return;
+    try {
+      await saveVocalSession(nasheedProject.title, vocalTakes);
+      toast.success("تم حفظ المسارات الخام في المتصفح؛ استعدها لاحقًا من نفس الجهاز.");
+    } catch {
+      toast.error("تعذّر حفظ جلسة الكورال؛ تحقق من مساحة التخزين المتاحة.");
+    }
+  };
+
+  const restoreSession = async () => {
+    if (recording || starting || stopping) return;
+    try {
+      const previous = await loadVocalSession();
+      if (!previous) {
+        toast.info("لا توجد جلسة كورال محفوظة على هذا الجهاز.");
+        return;
+      }
+      updateTakes(previous.takes);
+      toast.success(`تمت استعادة جلسة «${previous.title}» وعدد المسارات: ${previous.takes.length}`);
+    } catch {
+      toast.error("تعذّر فتح جلسة الكورال المحفوظة.");
+    }
+  };
+
   const prepareGuide = async () => {
     if (recording || mastering || preparingGuide || vocalTakes.length === 0) return;
     setPreparingGuide(true);
@@ -457,17 +483,20 @@ export function RecordingStudio() {
           ))}
         </div>
 
+        <ChorusMixer
+          takes={vocalTakes}
+          disabled={recording || starting || stopping || mastering || preparingGuide}
+          guideReady={Boolean(guideUrl)}
+          onPrepareGuide={() => void prepareGuide()}
+          onSaveSession={() => void saveSession()}
+          onRestoreSession={() => void restoreSession()}
+          onUpdate={updateTakes}
+        />
+
         {vocalTakes.length > 0 && (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">المسار الصوتي المسجَّل</p>
+            <p className="text-sm text-muted-foreground">معاينة آخر طبقة مسجلة</p>
             {vocalUrl && <Waveform url={vocalUrl} />}
-            <ChorusMixer
-              takes={vocalTakes}
-              disabled={recording || starting || stopping || mastering || preparingGuide}
-              guideReady={Boolean(guideUrl)}
-              onPrepareGuide={() => void prepareGuide()}
-              onUpdate={updateTakes}
-            />
             <div className="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
               <p className="font-display text-base">المزج والتصدير النهائي</p>
               <p className="text-xs text-muted-foreground">
