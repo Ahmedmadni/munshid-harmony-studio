@@ -56,32 +56,32 @@ export function normalizeNasheedProject(value: unknown): NasheedProject {
   const fallback = newNasheedProject();
   if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
   const data = value as Record<string, unknown>;
-  if (data.version !== 1 || !Array.isArray(data.sections)) return fallback;
+  if (data["version"] !== 1 || !Array.isArray(data["sections"])) return fallback;
   const seen = new Set<string>();
   const sections: NasheedSection[] = [];
-  for (const [index, entry] of data.sections.slice(0, MAX_SECTIONS).entries()) {
+  for (const [index, entry] of data["sections"].slice(0, MAX_SECTIONS).entries()) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const section = entry as Record<string, unknown>;
-    const type = SECTION_TYPES.find((t) => t.id === section.type)?.id ?? "verse";
-    const rawId = typeof section.id === "string" ? section.id.slice(0, 70) : "";
+    const type = SECTION_TYPES.find((t) => t.id === section["type"])?.id ?? "verse";
+    const rawId = typeof section["id"] === "string" ? section["id"].slice(0, 70) : "";
     const id = rawId && !seen.has(rawId) ? rawId : `recovered-${index}`;
     seen.add(id);
     sections.push({
       id,
       type,
       label:
-        typeof section.label === "string"
-          ? section.label.slice(0, 80)
+        typeof section["label"] === "string"
+          ? section["label"].slice(0, 80)
           : SECTION_TYPES.find((t) => t.id === type)!.label,
-      lyrics: typeof section.lyrics === "string" ? section.lyrics.slice(0, 8000) : "",
-      bars: Number.isInteger(section.bars)
-        ? Math.max(1, Math.min(MAX_BARS, section.bars as number))
+      lyrics: typeof section["lyrics"] === "string" ? section["lyrics"].slice(0, 8000) : "",
+      bars: Number.isInteger(section["bars"])
+        ? Math.max(1, Math.min(MAX_BARS, section["bars"] as number))
         : 4,
     });
   }
   return {
     version: 1,
-    title: typeof data.title === "string" ? data.title.slice(0, 120) : fallback.title,
+    title: typeof data["title"] === "string" ? data["title"].slice(0, 120) : fallback.title,
     sections,
   };
 }
