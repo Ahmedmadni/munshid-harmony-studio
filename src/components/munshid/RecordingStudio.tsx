@@ -85,14 +85,22 @@ export function RecordingStudio() {
       startedAt.current = Date.now();
       setRecording(true);
       setStatus("recording");
-      if (audioRef.current) {
+      if (generation.audioUrl && audioRef.current) {
         audioRef.current.currentTime = 0;
-        void audioRef.current.play();
+        void audioRef.current.play().catch(() => {
+          toast.error("تعذّرت معاينة اللحن؛ يستمر تسجيل الصوت دون مصاحبة.");
+        });
       }
-      // إيقاع الدف يُسمع في السماعة فقط ولا يدخل التسجيل
-      if (defDuringRecording) getDefEngine().startRhythm(rhythm, bpm, 0.7);
+      // Accompaniment failure must never prevent the microphone from recording.
+      if (defDuringRecording) {
+        try {
+          getDefEngine().startRhythm(rhythm, bpm, 0.7);
+        } catch {
+          toast.error("تعذّر تشغيل الدف؛ يستمر التسجيل الصوتي.");
+        }
+      }
     } catch {
-      toast.error("لم يُسمح بالوصول إلى الميكروفون");
+      toast.error("تعذّر بدء التسجيل. تحقق من إذن الميكروفون ودعم المتصفح.");
     }
   };
 
@@ -100,7 +108,11 @@ export function RecordingStudio() {
     const chain = chainRef.current;
     if (!chain) return;
     audioRef.current?.pause();
-    getDefEngine().stopRhythm();
+    try {
+      getDefEngine().stopRhythm();
+    } catch {
+      // The percussion engine may not have initialized for vocal-only sessions.
+    }
     const blob = await chain.stop();
     chain.dispose();
     chainRef.current = null;
@@ -109,6 +121,7 @@ export function RecordingStudio() {
     setRecording(false);
     setStatus("idle");
     setLevel(0);
+    if (vocalUrl?.startsWith("blob:")) URL.revokeObjectURL(vocalUrl);
     setVocalUrl(URL.createObjectURL(blob));
     toast.success("تم حفظ التسجيل الصوتي");
   };
@@ -185,13 +198,14 @@ export function RecordingStudio() {
       <CardHeader>
         <CardTitle className="font-display text-2xl">استوديو التسجيل</CardTitle>
         <p className="text-sm text-muted-foreground">
-          تُشغَّل المقطوعة والدف في سماعتك فقط، ويُسجَّل صوتك وحده مع المؤثرات الحية. استخدم سماعة
-          رأس.
+          {generation.audioUrl
+            ? "يُشغَّل اللحن في السماعات فقط ويُسجَّل صوتك وحده مع المؤثرات. استخدم سماعة رأس لتجنب تسرب الصوت."
+            : "وضع الإنشاد الصوتي فقط: يسجّل صوتك مع المؤثرات دون آلات أو إيقاع، إلا إذا فعّلت الدف يدويًا."}
         </p>
       </CardHeader>
       <CardContent className="space-y-7">
         {/* المقطوعة للسماعة فقط، غير مسجَّلة / instrumental monitor, never recorded */}
-        <audio ref={audioRef} src={generation.audioUrl} loop className="hidden" />
+        <audio ref={audioRef} src={generation.audioUrl || undefined} loop className="hidden" />
 
         <button
           type="button"
