@@ -13,6 +13,7 @@ import {
 } from "./maqam-tuning.ts";
 import { arrangementBarAtTime, buildArrangementPlan, canSoundAtBeat } from "./nasheed-arrangement.ts";
 import { isLocalInstrument, renderInstrumentVoice, type LocalInstrument } from "./instrument-voices.ts";
+import { renderInstrumentSample, type InstrumentSampleBank } from "./sample-instruments.ts";
 import type { NasheedProject } from "./nasheed-project.ts";
 
 /** أنماط مدد النغمات لكل مقام (بوحدة الضربة) / note-length patterns per maqam */
@@ -160,6 +161,8 @@ export type InstrumentalOptions = {
   arrangement?: NasheedProject;
   /** Def only produces rhythm and never synthesizes melodic instruments. */
   renderMode?: "melody" | "def-only";
+  /** Optional user-provided one-shot note audio, never bundled or downloaded by the app. */
+  samples?: InstrumentSampleBank;
 };
 
 export function synthesizeInstrumental(opts: InstrumentalOptions) {
@@ -220,16 +223,31 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
 
     const startSample = Math.floor(atSeconds * sampleRate);
     const frequency = midiToFrequency(tuning.tonicMidi + note.degree + pitch);
-    renderInstrumentVoice(out, {
-      startSample,
-      sampleRate,
-      seconds: audibleSeconds,
-      frequency,
-      velocity: note.velocity,
-      gain: sectionGain,
-      instrument: instruments[n % instruments.length]!,
-      seed: (seed + n * 65599) >>> 0,
-    });
+    const instrument = instruments[n % instruments.length]!;
+    const sample = opts.samples?.[instrument];
+    if (sample) {
+      renderInstrumentSample({
+        sample,
+        out,
+        startSample,
+        outSampleRate: sampleRate,
+        seconds: audibleSeconds,
+        frequency,
+        velocity: note.velocity,
+        gain: sectionGain,
+      });
+    } else {
+      renderInstrumentVoice(out, {
+        startSample,
+        sampleRate,
+        seconds: audibleSeconds,
+        frequency,
+        velocity: note.velocity,
+        gain: sectionGain,
+        instrument,
+        seed: (seed + n * 65599) >>> 0,
+      });
+    }
   });
 
   // ---- طبقة الإيقاع (الدف) / percussion layer ----
