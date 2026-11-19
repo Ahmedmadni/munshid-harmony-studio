@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2, RefreshCw, Sparkles, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
 import { Waveform } from "./Waveform";
 import { INSTRUMENTS, useMunshid } from "@/lib/munshid-store";
 import { synthesizeInstrumental } from "@/lib/instrumental";
+import { buildArrangementPlan } from "@/lib/nasheed-arrangement";
 import { PERC_TYPES, RHYTHMS, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
 import { cn } from "@/lib/utils";
@@ -53,21 +54,41 @@ export function SacredGenerator() {
     setPercussion,
     humanize,
     setHumanize,
+    nasheedProject,
   } = useMunshid();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [mode, setMode] = useState<"manual" | "local">("manual");
+  const [arrangeByLyrics, setArrangeByLyrics] = useState(true);
+  const [accompanimentMode, setAccompanimentMode] = useState<"melody" | "def-only">("melody");
+  const arrangement = useMemo(() => {
+    try {
+      return { plan: buildArrangementPlan(nasheedProject, bpm), error: null as string | null };
+    } catch (error) {
+      return {
+        plan: null,
+        error: error instanceof Error ? error.message : "تعذّر احتساب توزيع القصيدة",
+      };
+    }
+  }, [nasheedProject, bpm]);
+  const actualDuration = arrangeByLyrics
+    ? arrangement.plan?.durationSeconds ?? 0
+    : duration;
+  const selectedInstruments = accompanimentMode === "def-only" ? [] : instruments;
+  const selectedPercussion = accompanimentMode === "def-only" ? true : percussion;
 
   const render = (nextSeed: number) => {
     if (!analysis) return null;
     return synthesizeInstrumental({
       maqam: analysis.maqam,
       bpm,
-      instruments,
-      duration,
+      instruments: selectedInstruments,
+      duration: actualDuration,
       seed: nextSeed,
       rhythm,
       pitch,
-      percussion,
+      percussion: selectedPercussion,
+      renderMode: accompanimentMode,
+      ...(arrangeByLyrics ? { arrangement: nasheedProject } : {}),
       tonicMidi: tuning.tonicMidi,
       degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
       ...(transitionMaqam ? { transitionMaqam } : {}),
@@ -76,46 +97,48 @@ export function SacredGenerator() {
 
   const generate = async (nextSeed = Date.now() % 100000) => {
     if (!analysis) return;
-    if (instruments.length === 0) {
-      toast.error("اختر آلة واحدة على الأقل");
+    if (arrangeByLyrics && !arrangement.plan) {
+      toast.error(arrangement.error ?? "راجع توزيع المقاطع");
+      return;
+    }
+    if (accompanimentMode === "melody" && instruments.length === 0) {
+      toast.error("اختر آلة واحدة على الأقل أو فعّل وضع الدف فقط");
       return;
     }
     setStatus("generating");
     setSeed(nextSeed);
     try {
-      // Deterministic local synthesis; the former API endpoint returned a demo URL.
-      const url = render(nextSeed)!;
+      // Allow the generating state to render before CPU-heavy local synthesis.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      const url = render(nextSeed);
+      if (!url) throw new Error("No maqam selected");
       setPreviewUrl(url);
       setGeneration({
         audioUrl: url,
         midiFile: "",
-        metadata: { bpm, instruments, duration, maqam: analysis.maqam, iqaa: analysis.iqaa },
+        metadata: {
+          bpm,
+          instruments: selectedInstruments,
+          duration: actualDuration,
+          maqam: analysis.maqam,
+          iqaa: selectedPercussion ? rhythm : "بدون إيقاع",
+        },
       });
-      toast.success("تم توليد المقطوعة");
-    } catch {
-      toast.error("تعذّر توليد المقطوعة");
+      toast.success(
+        arrangeByLyrics
+          ? "تم بناء المصاحبة وفق توزيع مقاطع القصيدة"
+          : "تم توليد المقطوعة وفق المدة المحددة",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذّر توليد المقطوعة");
     } finally {
       setStatus("idle");
     }
   };
 
-  /** بناء يدوي بدون أي نداء للذكاء الاصطناعي / fully local manual build */
+  /** Re-use the selected seed, so the same settings regenerate the same phrase. */
   const buildManual = () => {
-    if (!analysis) return;
-    if (instruments.length === 0) {
-      toast.error("اختر آلة واحدة على الأقل");
-      return;
-    }
-    const nextSeed = Date.now() % 100000;
-    setSeed(nextSeed);
-    const url = render(nextSeed)!;
-    setPreviewUrl(url);
-    setGeneration({
-      audioUrl: url,
-      midiFile: "",
-      metadata: { bpm, instruments, duration, maqam: analysis.maqam, iqaa: analysis.iqaa },
-    });
-    toast.success("تم بناء المقطوعة يدوياً");
+    void generate(seed);
   };
 
   const previewPerc = (type: PercType) => {
@@ -205,21 +228,73 @@ export function SacredGenerator() {
               <Sparkles className="size-4" /> توليد لحن محلي مضبوط بالمقام
             </h3>
 
-            <div>
-              <div className="mb-3 flex items-center justify-between text-sm">
-                <span>مدة المقطوعة</span>
-                <span className="font-display text-primary">{duration} ث</span>
+            <div className="space-y-3 rounded-lg border border-border bg-secondary/20 p-3">
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <label htmlFor="lyrics-arrangement" className="font-medium">توزيع حسب كلمات القصيدة</label>
+                <Switch
+                  id="lyrics-arrangement"
+                  checked={arrangeByLyrics}
+                  onCheckedChange={setArrangeByLyrics}
+                  disabled={busy}
+                />
               </div>
-              <Slider
-                dir="rtl"
-                min={10}
-                max={120}
-                step={5}
-                value={[duration]}
-                onValueChange={([v]) => setDuration(v ?? duration)}
-              />
+              {arrangeByLyrics ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    يعتمد ترتيب المقدمة والأبيات والمذهب والوقفات من محرر كلمات القصيدة أعلى الصفحة.
+                    يُخفض المصاحبة في الأبيات وتُترك مساحة للتنفس.
+                  </p>
+                  <p className="font-display text-sm text-primary">
+                    {arrangement.plan
+                      ? `مدة التوزيع: ${arrangement.plan.durationSeconds.toFixed(1)} ثانية — ${arrangement.plan.bars.length} مازورة`
+                      : arrangement.error}
+                  </p>
+                </>
+              ) : (
+                <div>
+                  <div className="mb-3 flex items-center justify-between text-sm">
+                    <span>مدة المقطوعة الحرة</span>
+                    <span className="font-display text-primary">{duration} ث</span>
+                  </div>
+                  <Slider
+                    dir="rtl"
+                    min={10}
+                    max={120}
+                    step={5}
+                    value={[duration]}
+                    onValueChange={([v]) => setDuration(v ?? duration)}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="space-y-3 rounded-lg border border-border bg-secondary/20 p-3">
+              <p className="text-sm font-medium">نوع المصاحبة</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={accompanimentMode === "melody" ? "default" : "secondary"}
+                  onClick={() => setAccompanimentMode("melody")}
+                  disabled={busy}
+                >
+                  آلات لحنية
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={accompanimentMode === "def-only" ? "default" : "secondary"}
+                  onClick={() => setAccompanimentMode("def-only")}
+                  disabled={busy}
+                >
+                  دف فقط
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                وضع الدف فقط لا يصدر أي نغمات من الآلات؛ يمكنك أيضا التسجيل صوتيًا دون مصاحبة من صفحة البدء.
+              </p>
             </div>
 
+            {accompanimentMode === "melody" && (
             <div>
               <p className="mb-3 text-sm">الآلات اللحنية</p>
               <div className="grid grid-cols-2 gap-2">
@@ -240,11 +315,14 @@ export function SacredGenerator() {
                 ))}
               </div>
             </div>
+            )}
 
-            <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 px-3 py-2 text-sm">
-              <span>طبقة الدف داخل المقطوعة</span>
-              <Switch checked={percussion} onCheckedChange={setPercussion} />
-            </div>
+            {accompanimentMode === "melody" && (
+              <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 px-3 py-2 text-sm">
+                <span>طبقة الدف داخل المقطوعة</span>
+                <Switch checked={percussion} onCheckedChange={setPercussion} />
+              </div>
+            )}
 
             <div className="flex flex-col gap-2">
               <Button className="w-full" disabled={busy} onClick={() => void generate()}>

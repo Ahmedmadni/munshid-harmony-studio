@@ -11,6 +11,8 @@ import {
   normalizeTuning,
   type SimpleMaqamTransition,
 } from "./maqam-tuning.ts";
+import { arrangementBarAtTime, buildArrangementPlan, canSoundAtBeat } from "./nasheed-arrangement.ts";
+import type { NasheedProject } from "./nasheed-project.ts";
 
 /** أنماط مدد النغمات لكل مقام (بوحدة الضربة) / note-length patterns per maqam */
 const MELODY_PATTERNS: Record<string, number[]> = {
@@ -55,6 +57,8 @@ export type MelodyNote = {
 export type MelodyOptions = {
   degreeAdjustmentsCents?: readonly number[];
   transition?: SimpleMaqamTransition | null;
+  /** Finish each structured section on the tonic, before moving onward. */
+  cadenceBars?: readonly number[];
 };
 
 /**
@@ -79,6 +83,7 @@ export function generateMelody(
     : null;
   const rand = mulberry32(seed);
   const notes: MelodyNote[] = [];
+  const cadenceBars = new Set(options.cadenceBars ?? []);
   let index = Math.floor(rand() * 7);
 
   for (let bar = 0; bar < bars; bar++) {
@@ -99,7 +104,8 @@ export function generateMelody(
       let degree = scale[scaleIndex]! + octave;
       // A tonic landing gives each four-bar phrase a clear reference.
       const cadence = i === pattern.length - 1 &&
-        ((bar + 1) % 4 === 0 || bar === bars - 1 || (transition && bar + 1 === transition.startBar));
+        ((bar + 1) % 4 === 0 || bar === bars - 1 || cadenceBars.has(bar) ||
+          (transition && bar + 1 === transition.startBar));
       if (cadence) {
         degree = 0;
         index = 0;
@@ -155,15 +161,24 @@ export type InstrumentalOptions = {
   degreeAdjustmentsCents?: number[];
   /** Experimental same-tonic scale change at half-time. */
   transitionMaqam?: string;
+  /** Section cues from the lyrics editor; optional for legacy free generation. */
+  arrangement?: NasheedProject;
+  /** Def only produces rhythm and never synthesizes melodic instruments. */
+  renderMode?: "melody" | "def-only";
 };
 
 export function synthesizeInstrumental(opts: InstrumentalOptions) {
-  const sampleRate = 22050;
+  const sampleRate = 32000;
   if (!Number.isFinite(opts.bpm) || opts.bpm < 40 || opts.bpm > 240 ||
       !Number.isFinite(opts.duration) || opts.duration <= 0 || opts.duration > 300) {
     throw new RangeError("Invalid local generator settings");
   }
-  const total = Math.floor(sampleRate * opts.duration);
+  const plan = opts.arrangement ? buildArrangementPlan(opts.arrangement, opts.bpm) : null;
+  const duration = plan?.durationSeconds ?? opts.duration;
+  const total = Math.floor(sampleRate * duration);
+  if (opts.renderMode === "def-only" && opts.percussion === false) {
+    throw new RangeError("Def-only mode requires percussion");
+  }
   const out = new Float32Array(total);
   const seed = opts.seed ?? Math.floor(Math.random() * 100000);
   const beat = 60 / opts.bpm;
@@ -172,13 +187,15 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
     ...(opts.tonicMidi !== undefined ? { tonicMidi: opts.tonicMidi } : {}),
     ...(opts.degreeAdjustmentsCents ? { degreeAdjustmentsCents: opts.degreeAdjustmentsCents } : {}),
   }, opts.maqam);
-  const timbres = (opts.instruments.length ? opts.instruments : ["oud"]).map(
-    (i) => TIMBRE[i] ?? TIMBRE["oud"]!,
-  );
+  const timbres = opts.renderMode === "def-only"
+    ? []
+    : (opts.instruments.length ? opts.instruments : ["oud"]).map(
+        (i) => TIMBRE[i] ?? TIMBRE["oud"]!,
+      );
 
   // ---- طبقة اللحن / melodic layer ----
-  const audibleBars = Math.max(1, Math.ceil(opts.duration / (beat * 4)));
-  const bars = audibleBars + 4;
+  const audibleBars = Math.max(1, Math.ceil(duration / (beat * 4)));
+  const bars = audibleBars;
   const transition = opts.transitionMaqam && opts.transitionMaqam !== opts.maqam &&
     isKnownMaqam(opts.transitionMaqam) && audibleBars >= 2
     ? { targetMaqam: opts.transitionMaqam, startBar: Math.max(1, Math.floor(audibleBars / 2)) }
@@ -186,24 +203,46 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
   const notes = generateMelody(opts.maqam, seed, bars, {
     degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
     transition,
+    ...(plan ? { cadenceBars: plan.bars.filter((bar) => bar.cadence).map((bar) => bar.index) } : {}),
   });
-  let cursor = 0;
+  let currentBar = -1;
+  let beatWithinBar = 0;
   notes.forEach((note, n) => {
-    const start = Math.floor(cursor * sampleRate);
-    if (start >= total) return;
-    const freq = midiToFrequency(tuning.tonicMidi + note.degree + pitch);
-    const t = timbres[n % timbres.length]!;
-    const len = Math.floor(note.beats * beat * sampleRate * 1.6);
-    for (let i = 0; i < len && start + i < total; i++) {
-      const time = i / sampleRate;
-      const env = Math.exp(-time * t.decay) * Math.min(1, time * 200);
-      let v = 0;
-      t.partials.forEach((amp, p) => {
-        v += amp * Math.sin(2 * Math.PI * freq * (p + 1) * time);
-      });
-      out[start + i]! += (v / t.partials.length) * env * 0.22 * note.velocity;
+    if (note.bar !== currentBar) {
+      currentBar = note.bar;
+      beatWithinBar = 0;
     }
-    cursor += note.beats * beat;
+    const beatStart = beatWithinBar;
+    beatWithinBar += note.beats;
+    const atSeconds = (note.bar * 4 + beatStart) * beat;
+    if (atSeconds >= duration || timbres.length === 0) return;
+    const section = plan?.bars[note.bar];
+    if (section && !canSoundAtBeat(section, beatStart)) return;
+    const sectionGain = section?.melodyGain ?? 0.8;
+    // Shorter, softly released notes leave room for breathing between lines.
+    const allowedBeats = section ? Math.max(0, 4 - section.breathBeats - beatStart) : note.beats;
+    const audibleSeconds = Math.min(note.beats * beat * 0.88, allowedBeats * beat);
+    if (audibleSeconds <= 0.012) return;
+
+    const start = Math.floor(atSeconds * sampleRate);
+    const freq = midiToFrequency(tuning.tonicMidi + note.degree + pitch);
+    const timbre = timbres[n % timbres.length]!;
+    const len = Math.min(Math.floor(audibleSeconds * sampleRate), total - start);
+    const attack = 0.008;
+    const release = Math.min(0.04, audibleSeconds * 0.25);
+    for (let i = 0; i < len; i++) {
+      const time = i / sampleRate;
+      const releaseEnvelope = Math.min(1, (audibleSeconds - time) / release);
+      const envelope = Math.exp(-time * timbre.decay) *
+        Math.min(1, time / attack) * Math.max(0, releaseEnvelope);
+      let tone = 0;
+      for (let p = 0; p < timbre.partials.length; p++) {
+        const amp = timbre.partials[p]!;
+        tone += amp * Math.sin(2 * Math.PI * freq * (p + 1) * time);
+      }
+      out[start + i]! += (tone / timbre.partials.length) *
+        envelope * 0.22 * note.velocity * sectionGain;
+    }
   });
 
   // ---- طبقة الإيقاع (الدف) / percussion layer ----
@@ -212,20 +251,36 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
     const eighth = beat / 2;
     const cache = new Map<PercType, Float32Array>();
     const barDur = eighth * rhythm.steps;
-    for (let bar = 0; bar * barDur < opts.duration; bar++) {
+    if (plan && ![4, 8].includes(rhythm.steps)) {
+      throw new RangeError("توزيع القصيدة 4/4: اختر إيقاع 4/4 أو 2/4، أو عطّل توزيع المقاطع");
+    }
+    for (let bar = 0; bar * barDur < duration; bar++) {
       for (const hit of rhythm.hits) {
-        const at = Math.floor((bar * barDur + hit.pos * eighth) * sampleRate);
-        if (at >= total) continue;
+        const atSeconds = bar * barDur + hit.pos * eighth;
+        if (atSeconds >= duration) continue;
+        const section = plan ? arrangementBarAtTime(plan, atSeconds) : null;
+        const drumGain = section?.percussionGain ?? 0.75;
+        if (drumGain <= 0) continue;
+        const at = Math.floor(atSeconds * sampleRate);
         let sample = cache.get(hit.type);
         if (!sample) {
           sample = renderPercussion(hit.type, sampleRate);
           cache.set(hit.type, sample);
         }
         for (let i = 0; i < sample.length && at + i < total; i++) {
-          out[at + i]! += sample[i]! * hit.vel * 0.45;
+          const t = atSeconds + i / sampleRate;
+          if (plan && arrangementBarAtTime(plan, t)?.type === "pause") break;
+          out[at + i]! += sample[i]! * hit.vel * 0.36 * drumGain;
         }
       }
     }
+  }
+
+  // A gentle fade prevents a sharp click when the exact arrangement ends.
+  const tail = Math.min(Math.round(sampleRate * 0.018), total);
+  for (let i = 0; i < tail; i++) {
+    const index = total - tail + i;
+    out[index]! *= (tail - 1 - i) / Math.max(1, tail - 1);
   }
 
   // تسوية بسيطة لتفادي التشبع / soft normalisation
