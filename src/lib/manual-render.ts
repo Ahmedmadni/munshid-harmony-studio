@@ -1,12 +1,13 @@
 import { DefEngine, getRhythm } from "./def-engine";
 import { MelodyEngine, NOTES, type MelodicId } from "./melody-engine";
+import { applyNoteCents } from "./note-tuning";
 
 /**
  * تحويل اللحن المبني يدوياً إلى ملف WAV / render the manual grid to a WAV blob.
  */
 
 export type NoteFx = "normal" | "staccato" | "legato" | "arpeggio";
-export type GridNote = { step: number; row: number; fx?: NoteFx };
+export type GridNote = { step: number; row: number; fx?: NoteFx; cents?: number };
 export type MelodyFx = { reverb: boolean; delay: boolean; chorus: boolean };
 
 export function encodeWav(buffer: AudioBuffer): Blob {
@@ -127,10 +128,11 @@ export async function renderManualMelodyBuffer(opts: {
       if (!note) continue;
       const at = base + n.step * eighth;
       const fxKind = n.fx ?? "normal";
+      const frequency = applyNoteCents(note.freq, n.cents ?? 0);
       if (fxKind === "arpeggio") {
         for (let i = 0; i < 4; i++) {
           melody.playNote(
-            note.freq * Math.pow(2, [0, 4, 7, 12][i]! / 12),
+            frequency * Math.pow(2, [0, 4, 7, 12][i]! / 12),
             instrument,
             eighth * 0.4,
             at + i * eighth * 0.25,
@@ -138,7 +140,7 @@ export async function renderManualMelodyBuffer(opts: {
         }
       } else {
         const mult = fxKind === "staccato" ? 0.5 : fxKind === "legato" ? 2.6 : 1.6;
-        melody.playNote(note.freq, instrument, eighth * mult, at);
+        melody.playNote(frequency, instrument, eighth * mult, at);
       }
     }
     if (def && pattern) {
