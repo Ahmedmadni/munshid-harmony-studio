@@ -31,7 +31,7 @@ export function SmartListener() {
   } = useMunshid();
 
   const preset = getMaqamPreset(selectedMaqam);
-  const busy = status === "recording" || status === "generating" || status === "analyzing";
+  const busy = status === "recording" || status === "preparing" || status === "generating" || status === "analyzing";
 
   const enterStudio = (voiceOnly: boolean) => {
     const manual = {
