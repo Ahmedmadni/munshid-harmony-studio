@@ -138,7 +138,9 @@ export async function mixNasheedTakes(
   }
   for (const take of takes) validateVocalTake(take);
 
-  const decoded = await Promise.all(takes.map((take) => decode(take.blob)));
+  // Decode sequentially: some mobile browsers limit concurrently open AudioContexts.
+  const decoded: AudioBuffer[] = [];
+  for (const take of takes) decoded.push(await decode(take.blob));
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
     const plan = planVocalClip(audio.duration, take);
