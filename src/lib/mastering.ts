@@ -111,6 +111,51 @@ function encodeWav(buffer: AudioBuffer): Blob {
   return new Blob([out.buffer], { type: "audio/wav" });
 }
 
+/**
+ * Combine a recorded voice with the accompaniment used during recording.
+ * This uses the vocal recording's duration as the export length, and loops
+ * the backing track exactly as the recording monitor does.
+ *
+ * Timing starts at t=0 on both tracks. Per-device monitoring latency is not
+ * yet measured; a timeline offset control is a later enhancement.
+ */
+export async function mixVocalAndAccompaniment(
+  vocal: Blob,
+  accompanimentUrl: string,
+  vocalGain = 1,
+  accompanimentGain = 0.38,
+): Promise<Blob> {
+  const voice = await decode(vocal);
+  const response = await fetch(accompanimentUrl);
+  if (!response.ok) throw new Error("تعذّر تحميل المقطوعة المصاحبة");
+  const accompaniment = await decode(await response.blob());
+  if (voice.duration <= 0 || accompaniment.duration <= 0) {
+    throw new Error("المسار الصوتي فارغ");
+  }
+
+  const sampleRate = 44100;
+  const frames = Math.max(1, Math.ceil(voice.duration * sampleRate));
+  const ctx = new OfflineAudioContext(2, frames, sampleRate);
+
+  const voiceSource = ctx.createBufferSource();
+  voiceSource.buffer = voice;
+  const voiceVolume = ctx.createGain();
+  voiceVolume.gain.value = Math.max(0, Math.min(1.5, vocalGain));
+  voiceSource.connect(voiceVolume).connect(ctx.destination);
+
+  const backingSource = ctx.createBufferSource();
+  backingSource.buffer = accompaniment;
+  backingSource.loop = true;
+  const backingVolume = ctx.createGain();
+  backingVolume.gain.value = Math.max(0, Math.min(1, accompanimentGain));
+  backingSource.connect(backingVolume).connect(ctx.destination);
+
+  voiceSource.start(0);
+  backingSource.start(0);
+  backingSource.stop(voice.duration);
+  return encodeWav(await ctx.startRendering());
+}
+
 /** السلسلة الكاملة: تطبيع ← ضغط ← معادل ← WAV */
 export async function applyMastering(blob: Blob): Promise<Blob> {
   const decoded = await decode(blob);
