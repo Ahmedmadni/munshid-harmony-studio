@@ -57,6 +57,8 @@ export type MelodyNote = {
 export type MelodyOptions = {
   degreeAdjustmentsCents?: readonly number[];
   transition?: SimpleMaqamTransition | null;
+  /** Finish each structured section on the tonic, before moving onward. */
+  cadenceBars?: readonly number[];
 };
 
 /**
@@ -81,6 +83,7 @@ export function generateMelody(
     : null;
   const rand = mulberry32(seed);
   const notes: MelodyNote[] = [];
+  const cadenceBars = new Set(options.cadenceBars ?? []);
   let index = Math.floor(rand() * 7);
 
   for (let bar = 0; bar < bars; bar++) {
@@ -101,7 +104,8 @@ export function generateMelody(
       let degree = scale[scaleIndex]! + octave;
       // A tonic landing gives each four-bar phrase a clear reference.
       const cadence = i === pattern.length - 1 &&
-        ((bar + 1) % 4 === 0 || bar === bars - 1 || (transition && bar + 1 === transition.startBar));
+        ((bar + 1) % 4 === 0 || bar === bars - 1 || cadenceBars.has(bar) ||
+          (transition && bar + 1 === transition.startBar));
       if (cadence) {
         degree = 0;
         index = 0;
@@ -199,6 +203,7 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
   const notes = generateMelody(opts.maqam, seed, bars, {
     degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
     transition,
+    cadenceBars: plan?.bars.filter((bar) => bar.cadence).map((bar) => bar.index),
   });
   let currentBar = -1;
   let beatWithinBar = 0;
@@ -246,6 +251,9 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
     const eighth = beat / 2;
     const cache = new Map<PercType, Float32Array>();
     const barDur = eighth * rhythm.steps;
+    if (plan && ![4, 8].includes(rhythm.steps)) {
+      throw new RangeError("توزيع القصيدة 4/4: اختر إيقاع 4/4 أو 2/4، أو عطّل توزيع المقاطع");
+    }
     for (let bar = 0; bar * barDur < duration; bar++) {
       for (const hit of rhythm.hits) {
         const atSeconds = bar * barDur + hit.pos * eighth;
