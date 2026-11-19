@@ -5,7 +5,7 @@ import { newNasheedProject, type NasheedProject } from "./nasheed-project";
  * حالة التطبيق العامة / Global app state (Zustand)
  */
 
-export type AppStatus = "idle" | "analyzing" | "generating" | "recording";
+export type AppStatus = "idle" | "preparing" | "analyzing" | "generating" | "recording";
 
 export type Analysis = {
   maqam: string;
@@ -140,6 +140,7 @@ export const useMunshid = create<State>((set) => ({
 
 export const STATUS_LABEL: Record<AppStatus, string> = {
   idle: "جاهز",
+  preparing: "يُجهّز الميكروفون",
   analyzing: "يحلّل",
   generating: "يولّد",
   recording: "يسجّل",
