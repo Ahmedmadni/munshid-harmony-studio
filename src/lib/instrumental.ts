@@ -12,6 +12,7 @@ import {
   type SimpleMaqamTransition,
 } from "./maqam-tuning.ts";
 import { arrangementBarAtTime, buildArrangementPlan, canSoundAtBeat } from "./nasheed-arrangement.ts";
+import { isLocalInstrument, renderInstrumentVoice, type LocalInstrument } from "./instrument-voices.ts";
 import type { NasheedProject } from "./nasheed-project.ts";
 
 /** أنماط مدد النغمات لكل مقام (بوحدة الضربة) / note-length patterns per maqam */
@@ -23,14 +24,6 @@ const MELODY_PATTERNS: Record<string, number[]> = {
   صبا: [0.75, 0.5, 0.25, 0.5, 0.75, 0.5, 0.25, 0.5],
   كرد: [0.25, 0.75, 0.5, 0.5, 0.25, 0.75, 0.5, 0.5],
   عجم: [0.5, 0.25, 0.5, 0.75, 0.5, 0.5, 0.25, 0.75],
-};
-
-const TIMBRE: Record<string, { partials: number[]; decay: number }> = {
-  oud: { partials: [1, 0.5, 0.28, 0.12], decay: 5 },
-  qanun: { partials: [1, 0.35, 0.4, 0.2], decay: 7 },
-  piano: { partials: [1, 0.3, 0.15, 0.07], decay: 4 },
-  electronic: { partials: [1, 0.6, 0.2, 0.45], decay: 2.2 },
-  nay: { partials: [1, 0.12, 0.35, 0.05], decay: 1.1 },
 };
 
 /** مولّد عشوائي قابل للبذرة / seeded PRNG so a seed reproduces a melody */
@@ -95,7 +88,9 @@ export function generateMelody(
     const pattern = MELODY_PATTERNS[currentMaqam] ?? MELODY_PATTERNS["راست"]!;
     const rotate = Math.floor(rand() * pattern.length);
     for (let i = 0; i < pattern.length; i++) {
-      const beats = pattern[(i + rotate) % pattern.length]!;
+      // Preserve exact four-beat bar length even for irregular source patterns.
+      const totalPatternBeats = pattern.reduce((sum, value) => sum + value, 0);
+      const beats = (pattern[(i + rotate) % pattern.length]! * 4) / totalPatternBeats;
       const r = rand();
       const move = r < 0.55 ? (rand() < 0.5 ? -1 : 1) : r < 0.85 ? 0 : rand() < 0.5 ? -2 : 2;
       index = Math.max(-3, Math.min(scale.length + 2, index + move));
@@ -187,10 +182,10 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
     ...(opts.tonicMidi !== undefined ? { tonicMidi: opts.tonicMidi } : {}),
     ...(opts.degreeAdjustmentsCents ? { degreeAdjustmentsCents: opts.degreeAdjustmentsCents } : {}),
   }, opts.maqam);
-  const timbres = opts.renderMode === "def-only"
+  const instruments: LocalInstrument[] = opts.renderMode === "def-only"
     ? []
     : (opts.instruments.length ? opts.instruments : ["oud"]).map(
-        (i) => TIMBRE[i] ?? TIMBRE["oud"]!,
+        (id) => isLocalInstrument(id) ? id : "oud",
       );
 
   // ---- طبقة اللحن / melodic layer ----
@@ -215,34 +210,26 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
     const beatStart = beatWithinBar;
     beatWithinBar += note.beats;
     const atSeconds = (note.bar * 4 + beatStart) * beat;
-    if (atSeconds >= duration || timbres.length === 0) return;
+    if (atSeconds >= duration || instruments.length === 0) return;
     const section = plan?.bars[note.bar];
     if (section && !canSoundAtBeat(section, beatStart)) return;
     const sectionGain = section?.melodyGain ?? 0.8;
-    // Shorter, softly released notes leave room for breathing between lines.
     const allowedBeats = section ? Math.max(0, 4 - section.breathBeats - beatStart) : note.beats;
     const audibleSeconds = Math.min(note.beats * beat * 0.88, allowedBeats * beat);
     if (audibleSeconds <= 0.012) return;
 
-    const start = Math.floor(atSeconds * sampleRate);
-    const freq = midiToFrequency(tuning.tonicMidi + note.degree + pitch);
-    const timbre = timbres[n % timbres.length]!;
-    const len = Math.min(Math.floor(audibleSeconds * sampleRate), total - start);
-    const attack = 0.008;
-    const release = Math.min(0.04, audibleSeconds * 0.25);
-    for (let i = 0; i < len; i++) {
-      const time = i / sampleRate;
-      const releaseEnvelope = Math.min(1, (audibleSeconds - time) / release);
-      const envelope = Math.exp(-time * timbre.decay) *
-        Math.min(1, time / attack) * Math.max(0, releaseEnvelope);
-      let tone = 0;
-      for (let p = 0; p < timbre.partials.length; p++) {
-        const amp = timbre.partials[p]!;
-        tone += amp * Math.sin(2 * Math.PI * freq * (p + 1) * time);
-      }
-      out[start + i]! += (tone / timbre.partials.length) *
-        envelope * 0.22 * note.velocity * sectionGain;
-    }
+    const startSample = Math.floor(atSeconds * sampleRate);
+    const frequency = midiToFrequency(tuning.tonicMidi + note.degree + pitch);
+    renderInstrumentVoice(out, {
+      startSample,
+      sampleRate,
+      seconds: audibleSeconds,
+      frequency,
+      velocity: note.velocity,
+      gain: sectionGain,
+      instrument: instruments[n % instruments.length]!,
+      seed: (seed + n * 65599) >>> 0,
+    });
   });
 
   // ---- طبقة الإيقاع (الدف) / percussion layer ----
