@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Download, Loader2, Mic, Moon, Save, Share2, Square, Trash2 } from "lucide-react";
+import { Copy, Download, Headphones, Loader2, Mic, Moon, Save, Share2, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,6 +67,8 @@ export function RecordingStudio() {
   const [vocalLevel, setVocalLevel] = useState(100);
   const [backingLevel, setBackingLevel] = useState(38);
   const [backingOffsetMs, setBackingOffsetMs] = useState(0);
+  const [mixedPreviewUrl, setMixedPreviewUrl] = useState<string | null>(null);
+  const mixedUrlRef = useRef<string | null>(null);
   const [rehearsalSeconds, setRehearsalSeconds] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [starting, setStarting] = useState(false);
@@ -82,6 +84,18 @@ export function RecordingStudio() {
 
   useEffect(() => refresh(), [refresh]);
   useEffect(() => { blobRef.current = vocalBlob; }, [vocalBlob]);
+
+  useEffect(() => {
+    if (mixedUrlRef.current) {
+      URL.revokeObjectURL(mixedUrlRef.current);
+      mixedUrlRef.current = null;
+      setMixedPreviewUrl(null);
+    }
+  }, [vocalLevel, backingLevel, backingOffsetMs, vocalUrl, generation?.audioUrl]);
+
+  useEffect(() => () => {
+    if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
+  }, []);
 
   // تحديث المؤثرات فوراً أثناء التسجيل / apply FX changes live
   useEffect(() => {
@@ -211,6 +225,15 @@ export function RecordingStudio() {
     } finally {
       setMastering(false);
     }
+  };
+
+  const previewFinal = async () => {
+    const out = await master();
+    if (!out) return;
+    if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
+    const url = URL.createObjectURL(out);
+    mixedUrlRef.current = url;
+    setMixedPreviewUrl(url);
   };
 
   const exportFinal = async () => {
@@ -430,6 +453,15 @@ export function RecordingStudio() {
                     <Button variant="ghost" size="sm" onClick={() => setBackingOffsetMs(0)}>إعادة ضبط التوقيت</Button>
                   </div>
                 </div>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Button variant="secondary" className="w-full min-h-11" disabled={mastering} onClick={() => void previewFinal()}>
+                {mastering ? <Loader2 className="size-4 animate-spin" /> : <Headphones className="size-4" />}
+                معاينة المزيج النهائي قبل التنزيل
+              </Button>
+              {mixedPreviewUrl && (
+                <audio className="w-full" controls src={mixedPreviewUrl} preload="metadata" aria-label="معاينة ملف الإنشاد بعد المزج" />
               )}
             </div>
             <div className="flex flex-wrap gap-2">
