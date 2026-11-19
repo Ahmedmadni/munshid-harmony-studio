@@ -72,6 +72,8 @@ type State = {
   effects: Effects;
   tahajjud: boolean;
   vocalUrl: string | null;
+  vocalBlob: Blob | null;
+  setVocalBlob: (blob: Blob | null) => void;
   nasheedProject: NasheedProject;
   setNasheedProject: (project: NasheedProject) => void;
   setStatus: (s: AppStatus) => void;
@@ -111,6 +113,8 @@ export const useMunshid = create<State>((set) => ({
   effects: defaultEffects,
   tahajjud: false,
   vocalUrl: null,
+  vocalBlob: null,
+  setVocalBlob: (vocalBlob) => set({ vocalBlob }),
   nasheedProject: newNasheedProject(),
   setNasheedProject: (nasheedProject) => set({ nasheedProject }),
   setStatus: (status) => set({ status }),
