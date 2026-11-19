@@ -1,4 +1,5 @@
 import { calculateBackingAlignment } from "./audio-alignment";
+import { getMixHeadroom, planVocalClip, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
 
 /**
  * معالجة ما بعد الإنتاج / Post-production mastering.
@@ -116,13 +117,81 @@ function encodeWav(buffer: AudioBuffer): Blob {
 }
 
 /**
- * Combine a recorded voice with the accompaniment used during recording.
- * This uses the vocal recording's duration as the export length, and loops
- * the backing track exactly as the recording monitor does.
+ * Offline multitrack mix: real separately captured voice/chorus tracks.
+ * For each take, pan, gain and manual timing are applied independently.
+ * Backing is monitored only; it is introduced once at final export.
  *
- * Timing starts at t=0 on both tracks. Per-device monitoring latency is not
- * yet measured; a timeline offset control is a later enhancement.
+ * This does not auto-detect audio hardware latency, match phonemes,
+ * synthesize singers, or offer non-destructive multitrack persistent sessions.
  */
+export async function mixNasheedTakes(
+  takes: VocalTake[],
+  accompanimentUrl?: string,
+  accompanimentGain = 0.38,
+  backingOffsetMs = 0,
+): Promise<Blob> {
+  if (takes.length < 1 || takes.length > MAX_VOCAL_TAKES) {
+    throw new RangeError("عدد المسارات الصوتية يجب أن يكون بين 1 و6");
+  }
+  if (!Number.isFinite(accompanimentGain) || accompanimentGain < 0 || accompanimentGain > 1) {
+    throw new RangeError("Invalid accompaniment level");
+  }
+  for (const take of takes) validateVocalTake(take);
+
+  // Decode sequentially: some mobile browsers limit concurrently open AudioContexts.
+  const decoded: AudioBuffer[] = [];
+  for (const take of takes) decoded.push(await decode(take.blob));
+  const active = decoded.flatMap((audio, index) => {
+    const take = takes[index]!;
+    const plan = planVocalClip(audio.duration, take);
+    return plan ? [{ audio, plan }] : [];
+  });
+  if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
+
+  const backingResponse = accompanimentUrl ? await fetch(accompanimentUrl) : null;
+  if (backingResponse && !backingResponse.ok) {
+    throw new Error("تعذّر تحميل المصاحبة");
+  }
+  const backing = backingResponse ? await decode(await backingResponse.blob()) : null;
+  if (backing && backing.duration <= 0) throw new Error("المصاحبة فارغة");
+
+  const outputSeconds = Math.max(...active.map(({ plan }) => plan.endSeconds));
+  const sampleRate = 44100;
+  const frames = Math.max(1, Math.ceil(outputSeconds * sampleRate));
+  const ctx = new OfflineAudioContext(2, frames, sampleRate);
+  const headroom = getMixHeadroom(active.length, Boolean(backing && accompanimentGain > 0));
+
+  for (const { audio, plan } of active) {
+    const src = ctx.createBufferSource();
+    src.buffer = audio;
+    const gain = ctx.createGain();
+    gain.gain.value = plan.gain * headroom;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = plan.pan;
+    src.connect(gain).connect(pan).connect(ctx.destination);
+    src.start(plan.startSeconds, plan.skipSeconds);
+  }
+
+  if (backing && accompanimentGain > 0) {
+    const { whenSeconds, skipSeconds } = calculateBackingAlignment(
+      backingOffsetMs,
+      backing.duration,
+    );
+    if (whenSeconds < outputSeconds) {
+      const src = ctx.createBufferSource();
+      src.buffer = backing;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = accompanimentGain * headroom;
+      src.connect(gain).connect(ctx.destination);
+      src.start(whenSeconds, skipSeconds);
+      src.stop(outputSeconds);
+    }
+  }
+  return encodeWav(await ctx.startRendering());
+}
+
+/** Backwards-compatible single-voice mixing entry point. */
 export async function mixVocalAndAccompaniment(
   vocal: Blob,
   accompanimentUrl: string,
@@ -130,41 +199,18 @@ export async function mixVocalAndAccompaniment(
   accompanimentGain = 0.38,
   backingOffsetMs = 0,
 ): Promise<Blob> {
-  const voice = await decode(vocal);
-  const response = await fetch(accompanimentUrl);
-  if (!response.ok) throw new Error("تعذّر تحميل المقطوعة المصاحبة");
-  const accompaniment = await decode(await response.blob());
-  if (voice.duration <= 0 || accompaniment.duration <= 0) {
-    throw new Error("المسار الصوتي فارغ");
-  }
-
-  const sampleRate = 44100;
-  const frames = Math.max(1, Math.ceil(voice.duration * sampleRate));
-  const ctx = new OfflineAudioContext(2, frames, sampleRate);
-
-  const voiceSource = ctx.createBufferSource();
-  voiceSource.buffer = voice;
-  const voiceVolume = ctx.createGain();
-  voiceVolume.gain.value = Math.max(0, Math.min(1.5, vocalGain));
-  voiceSource.connect(voiceVolume).connect(ctx.destination);
-
-  const backingSource = ctx.createBufferSource();
-  backingSource.buffer = accompaniment;
-  backingSource.loop = true;
-  const backingVolume = ctx.createGain();
-  backingVolume.gain.value = Math.max(0, Math.min(1, accompanimentGain));
-  backingSource.connect(backingVolume).connect(ctx.destination);
-
-  const { whenSeconds, skipSeconds } = calculateBackingAlignment(
-    backingOffsetMs,
-    accompaniment.duration,
-  );
-  voiceSource.start(0);
-  if (whenSeconds < voice.duration) {
-    backingSource.start(whenSeconds, skipSeconds);
-    backingSource.stop(voice.duration);
-  }
-  return encodeWav(await ctx.startRendering());
+  return mixNasheedTakes([
+    {
+      id: "lead",
+      name: "صوت المنشد",
+      role: "lead",
+      blob: vocal,
+      gain: vocalGain,
+      pan: 0,
+      offsetMs: 0,
+      muted: false,
+    },
+  ], accompanimentUrl, accompanimentGain, backingOffsetMs);
 }
 
 /** السلسلة الكاملة: تطبيع ← ضغط ← معادل ← WAV */

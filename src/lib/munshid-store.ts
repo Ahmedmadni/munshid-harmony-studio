@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { newNasheedProject, type NasheedProject } from "./nasheed-project";
 import { defaultTuning, normalizeTuning, type TuningSettings } from "./maqam-tuning";
+import type { VocalTake } from "./vocal-takes";
 
 /**
  * حالة التطبيق العامة / Global app state (Zustand)
@@ -79,6 +80,8 @@ type State = {
   tahajjud: boolean;
   vocalUrl: string | null;
   vocalBlob: Blob | null;
+  vocalTakes: VocalTake[];
+  setVocalTakes: (takes: VocalTake[]) => void;
   setVocalBlob: (blob: Blob | null) => void;
   nasheedProject: NasheedProject;
   setNasheedProject: (project: NasheedProject) => void;
@@ -125,6 +128,8 @@ export const useMunshid = create<State>((set) => ({
   tahajjud: false,
   vocalUrl: null,
   vocalBlob: null,
+  vocalTakes: [],
+  setVocalTakes: (vocalTakes) => set({ vocalTakes }),
   setVocalBlob: (vocalBlob) => set({ vocalBlob }),
   nasheedProject: newNasheedProject(),
   setNasheedProject: (nasheedProject) => set({ nasheedProject }),
