@@ -3,6 +3,7 @@ import { Headphones, Mic2, Save, FolderOpen, Trash2, Volume2, VolumeX } from "lu
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
+import { WaveformTimeline } from "./WaveformTimeline";
 import { type VocalTake, MAX_VOCAL_TAKES } from "@/lib/vocal-takes";
 
 type Props = {
@@ -55,8 +56,9 @@ function TakeRow({ take, index, disabled, onChange, onRemove }: {
         value={take.name}
         onChange={(event) => onChange({ name: event.target.value })}
       />
-      {url && <audio controls preload="none" className="w-full" src={url} aria-label={`معاينة مسار ${take.name}`} />}
-      <div className="grid gap-4 sm:grid-cols-3">
+      {url && <audio controls preload="none" className="w-full" src={url} aria-label={`معاينة المسار الأصلي ${take.name}`} />}
+      <WaveformTimeline take={take} disabled={disabled} onChange={onChange} />
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <div className="flex justify-between gap-2 text-xs"><span>مستوى الصوت</span><span dir="ltr">{Math.round(take.gain * 100)}%</span></div>
           <Slider min={0} max={150} step={5} value={[Math.round(take.gain * 100)]} disabled={disabled} onValueChange={([value]) => onChange({ gain: (value ?? 0) / 100 })} aria-label={`مستوى مسار ${take.name}`} />
@@ -65,10 +67,7 @@ function TakeRow({ take, index, disabled, onChange, onRemove }: {
           <div className="flex justify-between gap-2 text-xs"><span>يمين / يسار</span><span dir="ltr">{Math.round(take.pan * 100)}</span></div>
           <Slider dir="ltr" min={-100} max={100} step={10} value={[Math.round(take.pan * 100)]} disabled={disabled} onValueChange={([value]) => onChange({ pan: (value ?? 0) / 100 })} aria-label={`توزيع مسار ${take.name}`} />
         </div>
-        <div className="space-y-2">
-          <div className="flex justify-between gap-2 text-xs"><span>تزامن المسار</span><span dir="ltr">{take.offsetMs > 0 ? "+" : ""}{take.offsetMs}ms</span></div>
-          <Slider dir="ltr" min={-1000} max={1000} step={25} value={[take.offsetMs]} disabled={disabled} onValueChange={([value]) => onChange({ offsetMs: value ?? 0 })} aria-label={`توقيت مسار ${take.name}`} />
-        </div>
+
       </div>
       {take.muted && <p className="text-xs text-muted-foreground">هذا المسار مكتوم ولا يدخل في الملف النهائي.</p>}
     </div>
@@ -87,7 +86,7 @@ export function ChorusMixer({ takes, disabled, guideReady, onPrepareGuide, onSav
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
         كل طبقة كورال تسجيل ميكروفون مستقل، وليست نسخًا رقمية وهمية للصوت. اضبط مستوى الصوت والتوزيع الاستريو والتوقيت لكل طبقة على حدة.
-        المسارات تبقى في جلسة المتصفح الحالية؛ احفظ التصدير النهائي في الأرشيف قبل إغلاق الصفحة.
+        المسارات تبقى في جلسة المتصفح الحالية؛ احفظ مشروع الطبقات الخام محليًا للعودة لتعديل القص والمزج لاحقًا، ثم صدّر الملف النهائي للأرشيف.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" type="button" disabled={disabled || !takes.length} onClick={onSaveSession}>
