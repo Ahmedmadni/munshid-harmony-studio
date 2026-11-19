@@ -129,11 +129,18 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
   let levelCb: ((n: number) => void) | null = null;
   try {
     const url = URL.createObjectURL(new Blob([METER_WORKLET], { type: "application/javascript" }));
-    await ctx.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
+    try {
+      await ctx.audioWorklet.addModule(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
     const meter = new AudioWorkletNode(ctx, "meter-processor");
     meter.port.onmessage = (e) => levelCb?.(e.data as number);
     mixBus.connect(meter);
+    // Keep the meter processing without monitoring mic audio through speakers.
+    const silent = ctx.createGain();
+    silent.gain.value = 0;
+    meter.connect(silent).connect(ctx.destination);
   } catch {
     // المتصفحات القديمة: نتجاهل المقياس / older browsers: skip metering
   }
@@ -167,14 +174,22 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
 
 
   const chunks: Blob[] = [];
-  const recorder = new MediaRecorder(dest.stream);
-  recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+  // Safari and Chromium may provide different audio container formats.
+  const supported = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(
+    (type) => MediaRecorder.isTypeSupported(type),
+  );
+  const recorder = new MediaRecorder(dest.stream, supported ? { mimeType: supported } : undefined);
+  recorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
 
   const stop = () =>
     new Promise<Blob>((resolve) => {
-      recorder.onstop = () => resolve(new Blob(chunks, { type: "audio/webm" }));
+      const finish = () =>
+        resolve(new Blob(chunks, { type: recorder.mimeType || supported || "application/octet-stream" }));
+      recorder.onstop = finish;
       if (recorder.state !== "inactive") recorder.stop();
-      else resolve(new Blob(chunks, { type: "audio/webm" }));
+      else finish();
     });
 
   const dispose = () => {

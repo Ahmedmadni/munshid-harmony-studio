@@ -218,7 +218,12 @@ export function ManualComposer() {
       return;
     }
     const midi = buildMidi(
-      notes.map((n) => ({ step: n.step, midi: NOTES[n.row]?.midi ?? 60, length: 1 })),
+      notes.map((n) => ({
+        step: n.step,
+        midi: NOTES[n.row]?.midi ?? 60,
+        length: 1,
+        cents: NOTES[n.row]?.quarter ? -50 : 0,
+      })),
       bpm,
     );
     downloadBlob(midi, "munshid-melody.mid");

@@ -52,7 +52,7 @@ export function SacredGenerator() {
     setHumanize,
   } = useMunshid();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [mode, setMode] = useState<"manual" | "ai">("manual");
+  const [mode, setMode] = useState<"manual" | "local">("manual");
 
   const render = (nextSeed: number) => {
     if (!analysis) return null;
@@ -77,22 +77,14 @@ export function SacredGenerator() {
     setStatus("generating");
     setSeed(nextSeed);
     try {
-      const res = await fetch("/api/claude-generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          maqam: analysis.maqam,
-          iqaa: analysis.iqaa,
-          bpm,
-          instruments,
-          duration,
-        }),
-      });
-      if (!res.ok) throw new Error("generation failed");
-      const data = await res.json();
+      // Deterministic local synthesis; the former API endpoint returned a demo URL.
       const url = render(nextSeed)!;
       setPreviewUrl(url);
-      setGeneration({ ...data, audioUrl: url });
+      setGeneration({
+        audioUrl: url,
+        midiFile: "",
+        metadata: { bpm, instruments, duration, maqam: analysis.maqam, iqaa: analysis.iqaa },
+      });
       toast.success("تم توليد المقطوعة");
     } catch {
       toast.error("تعذّر توليد المقطوعة");
@@ -160,7 +152,10 @@ export function SacredGenerator() {
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Badge className="bg-primary/15 text-primary">مقام {analysis.maqam}</Badge>
           <Badge className="bg-accent/15 text-accent">إيقاع {analysis.iqaa}</Badge>
-          <Badge variant="secondary">دقة {Math.round(analysis.confidence * 100)}٪</Badge>
+          {analysis.origin !== "manual" && (
+            <Badge variant="secondary">دقة {Math.round(analysis.confidence * 100)}٪</Badge>
+          )}
+          {analysis.origin === "manual" && <Badge variant="secondary">مقام مختار يدويًا</Badge>}
           <Badge variant="outline">بذرة {seed}</Badge>
         </div>
       </CardHeader>
@@ -179,25 +174,25 @@ export function SacredGenerator() {
           </button>
           <button
             type="button"
-            onClick={() => setMode("ai")}
+            onClick={() => setMode("local")}
             className={cn(
               "min-h-11 rounded-lg font-display text-base transition-colors",
-              mode === "ai" ? "bg-accent/20 text-accent" : "text-muted-foreground",
+              mode === "local" ? "bg-accent/20 text-accent" : "text-muted-foreground",
             )}
           >
-            🤖 ذكاء اصطناعي
+            🎵 توليد محلي
           </button>
         </div>
 
         {mode === "manual" && <ManualComposer />}
 
-        {mode === "ai" && (
+        {mode === "local" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* التوليد الذكي / AI generation */}
           <div className="space-y-5 rounded-xl border border-accent/25 bg-accent/5 p-5">
 
             <h3 className="flex items-center gap-2 font-display text-lg text-accent">
-              <Sparkles className="size-4" /> التوليد الذكي
+              <Sparkles className="size-4" /> توليد لحن محلي
             </h3>
 
             <div>
@@ -244,7 +239,7 @@ export function SacredGenerator() {
             <div className="flex flex-col gap-2">
               <Button className="w-full" disabled={busy} onClick={() => void generate()}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                توليد لحن ذكي
+                توليد مقطوعة محلية
               </Button>
               <Button
                 variant="secondary"
@@ -360,7 +355,7 @@ export function SacredGenerator() {
               />
             </div>
 
-            <HumanizeChart active={mode === "ai"} />
+            <HumanizeChart active={mode === "local"} />
 
             <Button className="w-full" onClick={buildManual}>
               🎵 بناء المقطوعة
