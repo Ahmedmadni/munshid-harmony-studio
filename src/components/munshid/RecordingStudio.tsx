@@ -85,7 +85,7 @@ export function RecordingStudio() {
       startedAt.current = Date.now();
       setRecording(true);
       setStatus("recording");
-      if (generation.audioUrl && audioRef.current) {
+      if (generation?.audioUrl && audioRef.current) {
         audioRef.current.currentTime = 0;
         void audioRef.current.play().catch(() => {
           toast.error("تعذّرت معاينة اللحن؛ يستمر تسجيل الصوت دون مصاحبة.");
