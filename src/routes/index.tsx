@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useShallow } from "zustand/shallow";
 
@@ -6,6 +7,8 @@ import { StepsWizard } from "@/components/munshid/StepsWizard";
 import { SmartListener } from "@/components/munshid/SmartListener";
 import { SacredGenerator } from "@/components/munshid/SacredGenerator";
 import { RecordingStudio } from "@/components/munshid/RecordingStudio";
+import { LyricsArranger } from "@/components/munshid/LyricsArranger";
+import { readNasheedProject, saveNasheedProject } from "@/lib/nasheed-project";
 import { useMunshid } from "@/lib/munshid-store";
 
 export const Route = createFileRoute("/")({
@@ -31,6 +34,16 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
+  useEffect(() => {
+    const restored = readNasheedProject();
+    if (restored) useMunshid.getState().setNasheedProject(restored);
+    const unsubscribe = useMunshid.subscribe((next, previous) => {
+      if (next.nasheedProject !== previous.nasheedProject) {
+        saveNasheedProject(next.nasheedProject);
+      }
+    });
+    return unsubscribe;
+  }, []);
   const { step, tahajjud } = useMunshid(
     useShallow((state) => ({ step: state.step, tahajjud: state.tahajjud })),
   );
@@ -52,6 +65,7 @@ function Home() {
       <StatusBar />
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-5">
         <StepsWizard />
+        <LyricsArranger />
         <div className="mt-8">{stepPanels[step] ?? stepPanels[0]}</div>
       </main>
     </div>
