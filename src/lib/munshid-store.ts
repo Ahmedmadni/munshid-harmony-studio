@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { newNasheedProject, type NasheedProject } from "./nasheed-project";
 
 /**
  * حالة التطبيق العامة / Global app state (Zustand)
@@ -71,6 +72,8 @@ type State = {
   effects: Effects;
   tahajjud: boolean;
   vocalUrl: string | null;
+  nasheedProject: NasheedProject;
+  setNasheedProject: (project: NasheedProject) => void;
   setStatus: (s: AppStatus) => void;
   setStep: (n: number) => void;
   setSourceName: (n: string | null) => void;
@@ -108,6 +111,8 @@ export const useMunshid = create<State>((set) => ({
   effects: defaultEffects,
   tahajjud: false,
   vocalUrl: null,
+  nasheedProject: newNasheedProject(),
+  setNasheedProject: (nasheedProject) => set({ nasheedProject }),
   setStatus: (status) => set({ status }),
   setStep: (step) => set({ step }),
   setSourceName: (sourceName) => set({ sourceName }),
