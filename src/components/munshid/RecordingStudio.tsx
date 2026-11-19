@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Download, Loader2, Mic, Moon, Save, Share2, Square, Trash2 } from "lucide-react";
+import { Copy, Download, Headphones, Loader2, Mic, Moon, Save, Share2, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Waveform } from "./Waveform";
+import { LyricsPrompter } from "./LyricsPrompter";
 import { createVocalChain, type VocalChain } from "@/lib/audio-engine";
 import { PERC_TYPES, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
@@ -39,6 +40,9 @@ export function RecordingStudio() {
   const {
     generation,
     analysis,
+    nasheedProject,
+    vocalBlob,
+    setVocalBlob,
     effects,
     setEffect,
     setStatus,
@@ -53,7 +57,7 @@ export function RecordingStudio() {
   } = useMunshid();
   const chainRef = useRef<VocalChain | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const blobRef = useRef<Blob | null>(null);
+  const blobRef = useRef<Blob | null>(vocalBlob);
   const startedAt = useRef<number>(0);
   const [recording, setRecording] = useState(false);
   const [level, setLevel] = useState(0);
@@ -62,6 +66,15 @@ export function RecordingStudio() {
   const [lastDuration, setLastDuration] = useState(0);
   const [vocalLevel, setVocalLevel] = useState(100);
   const [backingLevel, setBackingLevel] = useState(38);
+  const [backingOffsetMs, setBackingOffsetMs] = useState(0);
+  const [mixedPreviewUrl, setMixedPreviewUrl] = useState<string | null>(null);
+  const mixedUrlRef = useRef<string | null>(null);
+  const [rehearsalSeconds, setRehearsalSeconds] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const stoppingRef = useRef(false);
+  const startingRef = useRef(false);
 
   const refresh = useCallback(() => {
     void listRecordings()
@@ -70,21 +83,65 @@ export function RecordingStudio() {
   }, []);
 
   useEffect(() => refresh(), [refresh]);
+  useEffect(() => { blobRef.current = vocalBlob; }, [vocalBlob]);
+
+  useEffect(() => {
+    if (mixedUrlRef.current) {
+      URL.revokeObjectURL(mixedUrlRef.current);
+      mixedUrlRef.current = null;
+      setMixedPreviewUrl(null);
+    }
+  }, [vocalLevel, backingLevel, backingOffsetMs, vocalUrl, generation?.audioUrl]);
+
+  useEffect(() => () => {
+    if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
+  }, []);
 
   // تحديث المؤثرات فوراً أثناء التسجيل / apply FX changes live
   useEffect(() => {
     chainRef.current?.update(effects);
   }, [effects]);
 
-  useEffect(() => () => chainRef.current?.dispose(), []);
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.max(0, (performance.now() - startedAt.current) / 1000));
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  useEffect(() => () => {
+    const chain = chainRef.current;
+    if (chain) {
+      try {
+        if (chain.recorder.state !== "inactive") chain.recorder.stop();
+      } catch {
+        // Best-effort cleanup when the page is closed or navigated away.
+      }
+      chain.dispose();
+      chainRef.current = null;
+    }
+    try {
+      getDefEngine().stopRhythm();
+    } catch {
+      // No percussion engine is required for voice-only recording.
+    }
+    useMunshid.getState().setStatus("idle");
+  }, []);
 
   const start = async () => {
+    if (startingRef.current || chainRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    setStatus("preparing");
     try {
       const chain = await createVocalChain(effects);
       chain.onLevel((l) => setLevel(l));
       chainRef.current = chain;
       chain.recorder.start();
-      startedAt.current = Date.now();
+      startedAt.current = performance.now();
+      setElapsedSeconds(0);
+      setRehearsalSeconds(0);
       setRecording(true);
       setStatus("recording");
       if (generation?.audioUrl && audioRef.current) {
@@ -102,30 +159,50 @@ export function RecordingStudio() {
         }
       }
     } catch {
+      chainRef.current?.dispose();
+      chainRef.current = null;
+      setRecording(false);
+      setStatus("idle");
       toast.error("تعذّر بدء التسجيل. تحقق من إذن الميكروفون ودعم المتصفح.");
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
     }
   };
 
   const stop = async () => {
     const chain = chainRef.current;
-    if (!chain) return;
+    if (!chain || stoppingRef.current) return;
+    stoppingRef.current = true;
+    setStopping(true);
     audioRef.current?.pause();
     try {
       getDefEngine().stopRhythm();
     } catch {
-      // The percussion engine may not have initialized for vocal-only sessions.
+      // The percussion engine may not have initialized for voice-only sessions.
     }
-    const blob = await chain.stop();
-    chain.dispose();
-    chainRef.current = null;
-    blobRef.current = blob;
-    setLastDuration(Math.round((Date.now() - startedAt.current) / 1000));
-    setRecording(false);
-    setStatus("idle");
-    setLevel(0);
-    if (vocalUrl?.startsWith("blob:")) URL.revokeObjectURL(vocalUrl);
-    setVocalUrl(URL.createObjectURL(blob));
-    toast.success("تم حفظ التسجيل الصوتي");
+    try {
+      const blob = await chain.stop();
+      blobRef.current = blob;
+      setVocalBlob(blob);
+      const durationSeconds = Math.max(0, (performance.now() - startedAt.current) / 1000);
+      setLastDuration(Math.round(durationSeconds));
+      setElapsedSeconds(durationSeconds);
+      setRehearsalSeconds(0);
+      if (vocalUrl?.startsWith("blob:")) URL.revokeObjectURL(vocalUrl);
+      setVocalUrl(URL.createObjectURL(blob));
+      toast.success("تم حفظ التسجيل الصوتي");
+    } catch {
+      toast.error("تعذّر إكمال التسجيل. حاول مرة أخرى.");
+    } finally {
+      chain.dispose();
+      chainRef.current = null;
+      setRecording(false);
+      setStatus("idle");
+      setLevel(0);
+      stoppingRef.current = false;
+      setStopping(false);
+    }
   };
 
   const master = async (): Promise<Blob | null> => {
@@ -138,6 +215,7 @@ export function RecordingStudio() {
             generation.audioUrl,
             vocalLevel / 100,
             backingLevel / 100,
+            backingOffsetMs,
           )
         : blobRef.current;
       return await applyMastering(input);
@@ -147,6 +225,15 @@ export function RecordingStudio() {
     } finally {
       setMastering(false);
     }
+  };
+
+  const previewFinal = async () => {
+    const out = await master();
+    if (!out) return;
+    if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
+    const url = URL.createObjectURL(out);
+    mixedUrlRef.current = url;
+    setMixedPreviewUrl(url);
   };
 
   const exportFinal = async () => {
@@ -161,7 +248,7 @@ export function RecordingStudio() {
     if (!out) return;
     await saveRecording({
       id: crypto.randomUUID(),
-      name: `إنشاد ${saved.length + 1}`,
+      name: nasheedProject.title.trim() || `إنشاد ${saved.length + 1}`,
       date: new Date().toISOString(),
       maqam: analysis?.maqam ?? "غير محدد",
       duration: lastDuration,
@@ -235,6 +322,12 @@ export function RecordingStudio() {
           </span>
         </button>
 
+        <LyricsPrompter
+          seconds={recording ? elapsedSeconds : rehearsalSeconds}
+          recording={recording}
+          onSeek={setRehearsalSeconds}
+        />
+
         <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-secondary/30 py-8">
           <div className="flex h-16 items-end gap-1">
             {Array.from({ length: 24 }).map((_, i) => {
@@ -252,10 +345,11 @@ export function RecordingStudio() {
             size="lg"
             className="min-h-12 px-8"
             variant={recording ? "destructive" : "default"}
+            disabled={starting || stopping || mastering}
             onClick={() => (recording ? void stop() : void start())}
           >
             {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
-            {recording ? "إيقاف التسجيل" : "تسجيل متزامن"}
+            {stopping ? "جارٍ إنهاء التسجيل" : recording ? "إيقاف التسجيل" : starting ? "جاري تجهيز الميكروفون" : "تسجيل متزامن"}
           </Button>
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             <span>إيقاع الدف أثناء التسجيل</span>
@@ -338,7 +432,36 @@ export function RecordingStudio() {
                     <span>{backingLevel}%</span>
                   </div>
                   <Slider min={0} max={100} step={5} value={[backingLevel]} onValueChange={([v]) => setBackingLevel(v ?? 38)} />
+                  <div className="mt-4 space-y-2 border-t border-border pt-3">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span>ضبط تزامن الصوت والمصاحبة</span>
+                      <span dir="ltr" className="font-mono text-primary">{backingOffsetMs > 0 ? "+" : ""}{backingOffsetMs} ms</span>
+                    </div>
+                    <Slider
+                      dir="ltr"
+                      min={-1000}
+                      max={1000}
+                      step={25}
+                      value={[backingOffsetMs]}
+                      onValueChange={([value]) => setBackingOffsetMs(value ?? 0)}
+                      aria-label="تأخير أو تقديم المصاحبة عند التصدير"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      الموجب يؤخر بداية المصاحبة، والسالب يقدمها بالنسبة للصوت المسجل.
+                      الضبط يطبق على الملف النهائي فقط؛ راجع النتيجة السمعية.
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={() => setBackingOffsetMs(0)}>إعادة ضبط التوقيت</Button>
+                  </div>
                 </div>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Button variant="secondary" className="w-full min-h-11" disabled={mastering} onClick={() => void previewFinal()}>
+                {mastering ? <Loader2 className="size-4 animate-spin" /> : <Headphones className="size-4" />}
+                معاينة المزيج النهائي قبل التنزيل
+              </Button>
+              {mixedPreviewUrl && (
+                <audio className="w-full" controls src={mixedPreviewUrl} preload="metadata" aria-label="معاينة ملف الإنشاد بعد المزج" />
               )}
             </div>
             <div className="flex flex-wrap gap-2">

@@ -1,10 +1,11 @@
 import { create } from "zustand";
+import { newNasheedProject, type NasheedProject } from "./nasheed-project";
 
 /**
  * حالة التطبيق العامة / Global app state (Zustand)
  */
 
-export type AppStatus = "idle" | "analyzing" | "generating" | "recording";
+export type AppStatus = "idle" | "preparing" | "analyzing" | "generating" | "recording";
 
 export type Analysis = {
   maqam: string;
@@ -71,6 +72,10 @@ type State = {
   effects: Effects;
   tahajjud: boolean;
   vocalUrl: string | null;
+  vocalBlob: Blob | null;
+  setVocalBlob: (blob: Blob | null) => void;
+  nasheedProject: NasheedProject;
+  setNasheedProject: (project: NasheedProject) => void;
   setStatus: (s: AppStatus) => void;
   setStep: (n: number) => void;
   setSourceName: (n: string | null) => void;
@@ -108,6 +113,10 @@ export const useMunshid = create<State>((set) => ({
   effects: defaultEffects,
   tahajjud: false,
   vocalUrl: null,
+  vocalBlob: null,
+  setVocalBlob: (vocalBlob) => set({ vocalBlob }),
+  nasheedProject: newNasheedProject(),
+  setNasheedProject: (nasheedProject) => set({ nasheedProject }),
   setStatus: (status) => set({ status }),
   setStep: (step) => set({ step }),
   setSourceName: (sourceName) => set({ sourceName }),
@@ -135,6 +144,7 @@ export const useMunshid = create<State>((set) => ({
 
 export const STATUS_LABEL: Record<AppStatus, string> = {
   idle: "جاهز",
+  preparing: "يُجهّز الميكروفون",
   analyzing: "يحلّل",
   generating: "يولّد",
   recording: "يسجّل",

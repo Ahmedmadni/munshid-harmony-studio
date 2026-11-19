@@ -1,11 +1,11 @@
 import { useMunshid } from "@/lib/munshid-store";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["تحليل", "توليد", "تسجيل"];
+const STEPS = ["البدء", "التلحين", "التسجيل"];
 
 /** شريط الخطوات الثلاث / three-step wizard header */
 export function StepsWizard() {
-  const { step, setStep, analysis, generation } = useMunshid();
+  const { step, setStep, analysis, generation, status } = useMunshid();
   const unlocked = [true, !!analysis, !!generation];
 
   return (
@@ -14,10 +14,10 @@ export function StepsWizard() {
         <div key={label} className="flex flex-1 items-center gap-2">
           <button
             type="button"
-            disabled={!unlocked[i]}
+            disabled={!unlocked[i] || ((status === "recording" || status === "preparing") && step !== i)}
             onClick={() => setStep(i)}
             className={cn(
-              "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-right transition-colors",
+              "flex min-w-0 w-full items-center justify-center gap-2 rounded-xl border px-2 py-3 text-right transition-colors sm:gap-3 sm:px-4",
               step === i
                 ? "border-primary/60 bg-primary/10 text-foreground"
                 : "border-border bg-card text-muted-foreground hover:bg-secondary",
@@ -32,7 +32,7 @@ export function StepsWizard() {
             >
               {i + 1}
             </span>
-            <span className="font-display text-base">{label}</span>
+            <span className="font-display text-sm sm:text-base">{label}</span>
           </button>
         </div>
       ))}

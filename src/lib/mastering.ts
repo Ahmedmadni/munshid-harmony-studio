@@ -1,3 +1,5 @@
+import { calculateBackingAlignment } from "./audio-alignment";
+
 /**
  * معالجة ما بعد الإنتاج / Post-production mastering.
  * تطبيع + ضغط ديناميكي + معادل ترددي خفيف، ثم تصدير WAV عالي الجودة.
@@ -7,9 +9,11 @@
 async function decode(blob: Blob): Promise<AudioBuffer> {
   const buf = await blob.arrayBuffer();
   const ctx = new AudioContext();
-  const audio = await ctx.decodeAudioData(buf);
-  void ctx.close();
-  return audio;
+  try {
+    return await ctx.decodeAudioData(buf);
+  } finally {
+    await ctx.close();
+  }
 }
 
 /** تطبيع الذروة / peak normalization to -1 dBFS */
@@ -124,6 +128,7 @@ export async function mixVocalAndAccompaniment(
   accompanimentUrl: string,
   vocalGain = 1,
   accompanimentGain = 0.38,
+  backingOffsetMs = 0,
 ): Promise<Blob> {
   const voice = await decode(vocal);
   const response = await fetch(accompanimentUrl);
@@ -150,9 +155,15 @@ export async function mixVocalAndAccompaniment(
   backingVolume.gain.value = Math.max(0, Math.min(1, accompanimentGain));
   backingSource.connect(backingVolume).connect(ctx.destination);
 
+  const { whenSeconds, skipSeconds } = calculateBackingAlignment(
+    backingOffsetMs,
+    accompaniment.duration,
+  );
   voiceSource.start(0);
-  backingSource.start(0);
-  backingSource.stop(voice.duration);
+  if (whenSeconds < voice.duration) {
+    backingSource.start(whenSeconds, skipSeconds);
+    backingSource.stop(voice.duration);
+  }
   return encodeWav(await ctx.startRendering());
 }
 

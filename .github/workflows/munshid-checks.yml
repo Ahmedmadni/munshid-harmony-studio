@@ -8,14 +8,14 @@ on:
       - feat/nasheed-first-workflow-20261119
 
 jobs:
-  midi-test:
+  unit-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: MIDI microtonal tests
+      - name: Melody, lyrics and alignment tests
         run: node --experimental-strip-types --test tests/*.test.mjs
 
   app-build:
