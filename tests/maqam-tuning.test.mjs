@@ -118,7 +118,7 @@ test("synthesizer emits a RIFF WAV for a short corrected maqam phrase", async ()
     const bytes = new Uint8Array(await response.arrayBuffer());
     assert.equal(new TextDecoder().decode(bytes.slice(0, 4)), "RIFF");
     assert.equal(new TextDecoder().decode(bytes.slice(8, 12)), "WAVE");
-    assert.equal(bytes.byteLength, 44 + 22050 * 2);
+    assert.equal(bytes.byteLength, 44 + 32000 * 2);
   } finally {
     URL.revokeObjectURL(url);
   }
