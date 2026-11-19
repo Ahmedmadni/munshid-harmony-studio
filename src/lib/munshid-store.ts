@@ -11,6 +11,8 @@ export type Analysis = {
   iqaa: string;
   confidence: number;
   description: string;
+  /** Manual selection must never be shown as measured AI confidence. */
+  origin?: "manual" | "automatic";
 };
 
 export type Generation = {
