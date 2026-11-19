@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Headphones, Mic2, Trash2, Volume2, VolumeX } from "lucide-react";
+import { Headphones, Mic2, Save, FolderOpen, Trash2, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,8 @@ type Props = {
   disabled: boolean;
   guideReady: boolean;
   onPrepareGuide: () => void;
+  onSaveSession: () => void;
+  onRestoreSession: () => void;
   onUpdate: (next: VocalTake[]) => void;
 };
 
@@ -73,7 +75,7 @@ function TakeRow({ take, index, disabled, onChange, onRemove }: {
   );
 }
 
-export function ChorusMixer({ takes, disabled, guideReady, onPrepareGuide, onUpdate }: Props) {
+export function ChorusMixer({ takes, disabled, guideReady, onPrepareGuide, onSaveSession, onRestoreSession, onUpdate }: Props) {
   const edit = (id: string, patch: Partial<VocalTake>) => {
     onUpdate(takes.map((take) => take.id === id ? { ...take, ...patch } : take));
   };
@@ -87,6 +89,14 @@ export function ChorusMixer({ takes, disabled, guideReady, onPrepareGuide, onUpd
         كل طبقة كورال تسجيل ميكروفون مستقل، وليست نسخًا رقمية وهمية للصوت. اضبط مستوى الصوت والتوزيع الاستريو والتوقيت لكل طبقة على حدة.
         المسارات تبقى في جلسة المتصفح الحالية؛ احفظ التصدير النهائي في الأرشيف قبل إغلاق الصفحة.
       </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" type="button" disabled={disabled || !takes.length} onClick={onSaveSession}>
+          <Save className="size-4" /> حفظ طبقات الجلسة محليًا
+        </Button>
+        <Button variant="outline" size="sm" type="button" disabled={disabled} onClick={onRestoreSession}>
+          <FolderOpen className="size-4" /> استعادة الجلسة المحفوظة
+        </Button>
+      </div>
       {takes.map((take, index) => (
         <TakeRow
           key={take.id}
