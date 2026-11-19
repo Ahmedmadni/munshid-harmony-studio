@@ -1,0 +1,27 @@
+name: Munshid quality checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - feat/nasheed-first-workflow-20261119
+
+jobs:
+  midi-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: MIDI microtonal tests
+        run: node --experimental-strip-types --test tests/*.test.mjs
+
+  app-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
