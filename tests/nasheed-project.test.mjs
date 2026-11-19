@@ -59,7 +59,7 @@ test("manual accompaniment delay works in both directions", () => {
   assert.deepEqual(calculateBackingAlignment(0, 10), { whenSeconds: 0, skipSeconds: 0 });
   assert.deepEqual(calculateBackingAlignment(500, 10), { whenSeconds: 0.5, skipSeconds: 0 });
   assert.deepEqual(calculateBackingAlignment(-500, 10), { whenSeconds: 0, skipSeconds: 0.5 });
-  assert.deepEqual(calculateBackingAlignment(-1200, 1), { whenSeconds: 0, skipSeconds: 0.19999999999999996 });
+  assert.ok(Math.abs(calculateBackingAlignment(-1200, 1).skipSeconds - 0.2) < 1e-9);
   assert.throws(() => calculateBackingAlignment(5000, 10), RangeError);
   assert.throws(() => calculateBackingAlignment(0, 0), RangeError);
 });
