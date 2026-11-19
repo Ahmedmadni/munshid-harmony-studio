@@ -68,6 +68,8 @@ export function RecordingStudio() {
   const [rehearsalSeconds, setRehearsalSeconds] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const stoppingRef = useRef(false);
   const startingRef = useRef(false);
 
   const refresh = useCallback(() => {
@@ -114,6 +116,7 @@ export function RecordingStudio() {
     if (startingRef.current || chainRef.current) return;
     startingRef.current = true;
     setStarting(true);
+    setStatus("preparing");
     try {
       const chain = await createVocalChain(effects);
       chain.onLevel((l) => setLevel(l));
@@ -152,27 +155,36 @@ export function RecordingStudio() {
 
   const stop = async () => {
     const chain = chainRef.current;
-    if (!chain) return;
+    if (!chain || stoppingRef.current) return;
+    stoppingRef.current = true;
+    setStopping(true);
     audioRef.current?.pause();
     try {
       getDefEngine().stopRhythm();
     } catch {
-      // The percussion engine may not have initialized for vocal-only sessions.
+      // The percussion engine may not have initialized for voice-only sessions.
     }
-    const blob = await chain.stop();
-    chain.dispose();
-    chainRef.current = null;
-    blobRef.current = blob;
-    const durationSeconds = Math.max(0, (performance.now() - startedAt.current) / 1000);
-    setLastDuration(Math.round(durationSeconds));
-    setElapsedSeconds(durationSeconds);
-    setRehearsalSeconds(0);
-    setRecording(false);
-    setStatus("idle");
-    setLevel(0);
-    if (vocalUrl?.startsWith("blob:")) URL.revokeObjectURL(vocalUrl);
-    setVocalUrl(URL.createObjectURL(blob));
-    toast.success("تم حفظ التسجيل الصوتي");
+    try {
+      const blob = await chain.stop();
+      blobRef.current = blob;
+      const durationSeconds = Math.max(0, (performance.now() - startedAt.current) / 1000);
+      setLastDuration(Math.round(durationSeconds));
+      setElapsedSeconds(durationSeconds);
+      setRehearsalSeconds(0);
+      if (vocalUrl?.startsWith("blob:")) URL.revokeObjectURL(vocalUrl);
+      setVocalUrl(URL.createObjectURL(blob));
+      toast.success("تم حفظ التسجيل الصوتي");
+    } catch {
+      toast.error("تعذّر إكمال التسجيل. حاول مرة أخرى.");
+    } finally {
+      chain.dispose();
+      chainRef.current = null;
+      setRecording(false);
+      setStatus("idle");
+      setLevel(0);
+      stoppingRef.current = false;
+      setStopping(false);
+    }
   };
 
   const master = async (): Promise<Blob | null> => {
@@ -306,11 +318,11 @@ export function RecordingStudio() {
             size="lg"
             className="min-h-12 px-8"
             variant={recording ? "destructive" : "default"}
-            disabled={starting || mastering}
+            disabled={starting || stopping || mastering}
             onClick={() => (recording ? void stop() : void start())}
           >
             {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
-            {recording ? "إيقاف التسجيل" : starting ? "جاري تجهيز الميكروفون" : "تسجيل متزامن"}
+            {stopping ? "جارٍ إنهاء التسجيل" : recording ? "إيقاف التسجيل" : starting ? "جاري تجهيز الميكروفون" : "تسجيل متزامن"}
           </Button>
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             <span>إيقاع الدف أثناء التسجيل</span>
@@ -393,6 +405,26 @@ export function RecordingStudio() {
                     <span>{backingLevel}%</span>
                   </div>
                   <Slider min={0} max={100} step={5} value={[backingLevel]} onValueChange={([v]) => setBackingLevel(v ?? 38)} />
+                  <div className="mt-4 space-y-2 border-t border-border pt-3">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span>ضبط تزامن الصوت والمصاحبة</span>
+                      <span dir="ltr" className="font-mono text-primary">{backingOffsetMs > 0 ? "+" : ""}{backingOffsetMs} ms</span>
+                    </div>
+                    <Slider
+                      dir="ltr"
+                      min={-1000}
+                      max={1000}
+                      step={25}
+                      value={[backingOffsetMs]}
+                      onValueChange={([value]) => setBackingOffsetMs(value ?? 0)}
+                      aria-label="تأخير أو تقديم المصاحبة عند التصدير"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      الموجب يؤخر بداية المصاحبة، والسالب يقدمها بالنسبة للصوت المسجل.
+                      الضبط يطبق على الملف النهائي فقط؛ راجع النتيجة السمعية.
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={() => setBackingOffsetMs(0)}>إعادة ضبط التوقيت</Button>
+                  </div>
                 </div>
               )}
             </div>
