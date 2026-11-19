@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { newNasheedProject, type NasheedProject } from "./nasheed-project";
+import { defaultTuning, normalizeTuning, type TuningSettings } from "./maqam-tuning";
 
 /**
  * حالة التطبيق العامة / Global app state (Zustand)
@@ -66,6 +67,11 @@ type State = {
   seed: number;
   rhythm: string;
   pitch: number; // بنصف الدرجة
+  tuning: TuningSettings;
+  transitionMaqam: string | null;
+  setTuning: (next: TuningSettings) => void;
+  resetTuning: (maqam: string) => void;
+  setTransitionMaqam: (maqam: string | null) => void;
   percussion: boolean; // طبقة الدف في المقطوعة
   defDuringRecording: boolean; // إيقاع الدف أثناء التسجيل
   humanize: number; // شدة العشوائية المحسوبة 0-100 %
@@ -107,6 +113,11 @@ export const useMunshid = create<State>((set) => ({
   seed: 1,
   rhythm: "inshad",
   pitch: 0,
+  tuning: defaultTuning("بياتي"),
+  transitionMaqam: null,
+  setTuning: (next) => set((state) => ({ tuning: normalizeTuning(next, state.analysis?.maqam ?? "بياتي") })),
+  resetTuning: (maqam) => set({ tuning: defaultTuning(maqam), transitionMaqam: null }),
+  setTransitionMaqam: (transitionMaqam) => set({ transitionMaqam }),
   percussion: true,
   defDuringRecording: true,
   humanize: 60,
