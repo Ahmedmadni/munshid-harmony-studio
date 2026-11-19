@@ -15,6 +15,7 @@ import { getDefEngine } from "@/lib/def-live";
 import { getMelodyEngine } from "@/lib/melody-live";
 import { MELODIC_INSTRUMENTS, NOTES, type MelodicId } from "@/lib/melody-engine";
 import { buildMidi } from "@/lib/midi-export";
+import { applyNoteCents, manualMidiCents } from "@/lib/note-tuning";
 import {
   renderManualMelody,
   renderManualMelodyBlob,
@@ -73,6 +74,7 @@ export function ManualComposer() {
   const [instrument, setInstrument] = useState<MelodicId>("oud");
   const [notes, setNotes] = useState<GridNote[]>([]);
   const [brush, setBrush] = useState<NoteFx>("normal");
+  const [brushCents, setBrushCents] = useState(0);
   const [melodyFx, setMelodyFx] = useState<MelodyFx>({
     reverb: false,
     delay: false,
@@ -102,7 +104,7 @@ export function ManualComposer() {
     const note = NOTES[row];
     if (!note) return;
     try {
-      getMelodyEngine().playNote(note.freq, instrument, 0.7);
+      getMelodyEngine().playNote(applyNoteCents(note.freq, brushCents), instrument, 0.7);
     } catch {
       toast.error("تعذّر تشغيل الصوت");
       return;
@@ -110,7 +112,7 @@ export function ManualComposer() {
     if (recording) {
       const step = Math.round((performance.now() - recStart.current) / 1000 / eighth) % STEPS;
       setNotes((n) =>
-        n.some((x) => x.row === row && x.step === step) ? n : [...n, { row, step, fx: brush }],
+        n.some((x) => x.row === row && x.step === step) ? n : [...n, { row, step, fx: brush, cents: brushCents }],
       );
     }
   };
@@ -140,9 +142,9 @@ export function ManualComposer() {
   const toggleCell = (row: number, step: number) =>
     setNotes((n) => {
       const existing = n.find((x) => x.row === row && x.step === step);
-      if (!existing) return [...n, { row, step, fx: brush }];
-      if ((existing.fx ?? "normal") !== brush)
-        return n.map((x) => (x === existing ? { ...x, fx: brush } : x));
+      if (!existing) return [...n, { row, step, fx: brush, cents: brushCents }];
+      if ((existing.fx ?? "normal") !== brush || (existing.cents ?? 0) !== brushCents)
+        return n.map((x) => (x === existing ? { ...x, fx: brush, cents: brushCents } : x));
       return n.filter((x) => x !== existing);
     });
 
@@ -164,17 +166,18 @@ export function ManualComposer() {
       if (!note) continue;
       const at = offset + n.step * eighth;
       const fx = n.fx ?? "normal";
+      const frequency = applyNoteCents(note.freq, n.cents ?? 0);
       if (fx === "arpeggio") {
         for (let i = 0; i < 4; i++)
           melody.playNote(
-            note.freq * Math.pow(2, [0, 4, 7, 12][i]! / 12),
+            frequency * Math.pow(2, [0, 4, 7, 12][i]! / 12),
             instrument,
             eighth * 0.4,
             at + i * eighth * 0.25,
           );
       } else {
         const mult = fx === "staccato" ? 0.5 : fx === "legato" ? 2.6 : 1.6;
-        melody.playNote(note.freq, instrument, eighth * mult, at);
+        melody.playNote(frequency, instrument, eighth * mult, at);
       }
     }
   };
@@ -222,7 +225,7 @@ export function ManualComposer() {
         step: n.step,
         midi: NOTES[n.row]?.midi ?? 60,
         length: 1,
-        cents: NOTES[n.row]?.quarter ? -50 : 0,
+        cents: manualMidiCents(Boolean(NOTES[n.row]?.quarter), n.cents ?? 0),
       })),
       bpm,
     );
@@ -481,6 +484,31 @@ export function ManualComposer() {
             >
               {f.label}
             </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ضبط النغمة لكل خلية في اللحن اليدوي */}
+      <div className="space-y-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-display text-sm sm:text-base">ضبط النغمة المضافة بالسنت</p>
+          <span dir="ltr" className="font-mono text-sm text-primary">{brushCents > 0 ? "+" : ""}{brushCents} cents</span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          ينطبق الضبط على الخلية الجديدة في الشريط، ويُحفظ معها أثناء تشغيل اللحن وتصدير WAV وMIDI.
+          اضغط على خلية موجودة بعد تغيير القيمة لتحديثها.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {[-25, 0, 25].map((cents) => (
+            <Button
+              key={cents}
+              type="button"
+              size="sm"
+              variant={brushCents === cents ? "default" : "secondary"}
+              onClick={() => setBrushCents(cents)}
+            >
+              {cents > 0 ? "+" : ""}{cents} سنت
+            </Button>
           ))}
         </div>
       </div>
