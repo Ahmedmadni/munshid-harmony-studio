@@ -21,6 +21,7 @@ import { getDefEngine } from "@/lib/def-live";
 import { cn } from "@/lib/utils";
 import { ManualComposer } from "@/components/ManualComposer";
 import { HumanizeChart } from "./HumanizeChart";
+import { MaqamTuningPanel } from "./MaqamTuningPanel";
 
 /**
  * المولّد الشرعي: توليد ذكي + تحكم يدوي كامل ببناء المقطوعة.
@@ -46,6 +47,8 @@ export function SacredGenerator() {
     setRhythm,
     pitch,
     setPitch,
+    tuning,
+    transitionMaqam,
     percussion,
     setPercussion,
     humanize,
@@ -65,6 +68,9 @@ export function SacredGenerator() {
       rhythm,
       pitch,
       percussion,
+      tonicMidi: tuning.tonicMidi,
+      degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
+      ...(transitionMaqam ? { transitionMaqam } : {}),
     });
   };
 
@@ -187,12 +193,16 @@ export function SacredGenerator() {
         {mode === "manual" && <ManualComposer />}
 
         {mode === "local" && (
+          <MaqamTuningPanel maqam={analysis.maqam} />
+        )}
+
+        {mode === "local" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* التوليد الذكي / AI generation */}
           <div className="space-y-5 rounded-xl border border-accent/25 bg-accent/5 p-5">
 
             <h3 className="flex items-center gap-2 font-display text-lg text-accent">
-              <Sparkles className="size-4" /> توليد لحن محلي
+              <Sparkles className="size-4" /> توليد لحن محلي مضبوط بالمقام
             </h3>
 
             <div>
@@ -325,7 +335,7 @@ export function SacredGenerator() {
 
             <div>
               <div className="mb-3 flex items-center justify-between text-sm">
-                <span>طبقة الصوت</span>
+                <span>نقل الطبقة الإضافي (نصف درجة)</span>
                 <span className="font-display text-primary">
                   {pitch > 0 ? `+${pitch}` : pitch}
                 </span>
