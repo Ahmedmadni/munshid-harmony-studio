@@ -41,6 +41,8 @@ export function RecordingStudio() {
     generation,
     analysis,
     nasheedProject,
+    vocalBlob,
+    setVocalBlob,
     effects,
     setEffect,
     setStatus,
@@ -55,7 +57,7 @@ export function RecordingStudio() {
   } = useMunshid();
   const chainRef = useRef<VocalChain | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const blobRef = useRef<Blob | null>(null);
+  const blobRef = useRef<Blob | null>(vocalBlob);
   const startedAt = useRef<number>(0);
   const [recording, setRecording] = useState(false);
   const [level, setLevel] = useState(0);
@@ -79,6 +81,7 @@ export function RecordingStudio() {
   }, []);
 
   useEffect(() => refresh(), [refresh]);
+  useEffect(() => { blobRef.current = vocalBlob; }, [vocalBlob]);
 
   // تحديث المؤثرات فوراً أثناء التسجيل / apply FX changes live
   useEffect(() => {
@@ -167,6 +170,7 @@ export function RecordingStudio() {
     try {
       const blob = await chain.stop();
       blobRef.current = blob;
+      setVocalBlob(blob);
       const durationSeconds = Math.max(0, (performance.now() - startedAt.current) / 1000);
       setLastDuration(Math.round(durationSeconds));
       setElapsedSeconds(durationSeconds);
