@@ -28,16 +28,16 @@ test("separately recorded chorus layers have individual gain and alternate pan",
 test("manual clip offset skips negative delays and starts positive delays without stretching", () => {
   const take = { gain: 0.75, pan: -0.4, offsetMs: -250, muted: false };
   assert.deepEqual(planVocalClip(3, take), {
-    startSeconds: 0, skipSeconds: 0.25, endSeconds: 2.75, gain: 0.75, pan: -0.4,
+    startSeconds: 0, skipSeconds: 0.25, endSeconds: 2.75, playSeconds: 2.75, gain: 0.75, pan: -0.4,
   });
   assert.deepEqual(planVocalClip(3, { ...take, offsetMs: 300 }), {
-    startSeconds: 0.3, skipSeconds: 0, endSeconds: 3.3, gain: 0.75, pan: -0.4,
+    startSeconds: 0.3, skipSeconds: 0, endSeconds: 3.3, playSeconds: 3, gain: 0.75, pan: -0.4,
   });
   assert.equal(planVocalClip(3, { ...take, muted: true }), null);
   assert.equal(planVocalClip(3, { ...take, gain: 0 }), null);
   assert.equal(planVocalClip(0.2, { ...take, offsetMs: -300 }), null);
   assert.throws(() => planVocalClip(3, { ...take, pan: 4 }), RangeError);
-  assert.throws(() => planVocalClip(3, { ...take, offsetMs: 10000 }), RangeError);
+  assert.throws(() => planVocalClip(3, { ...take, offsetMs: 40000 }), RangeError);
   assert.ok(getMixHeadroom(3, true) < getMixHeadroom(1, false));
 });
 

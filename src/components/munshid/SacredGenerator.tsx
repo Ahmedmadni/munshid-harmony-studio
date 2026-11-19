@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 import { ManualComposer } from "@/components/ManualComposer";
 import { HumanizeChart } from "./HumanizeChart";
 import { MaqamTuningPanel } from "./MaqamTuningPanel";
+import { InstrumentSamplesPanel } from "./InstrumentSamplesPanel";
+import type { InstrumentSampleBank } from "@/lib/sample-instruments";
 
 /**
  * المولّد الشرعي: توليد ذكي + تحكم يدوي كامل ببناء المقطوعة.
@@ -57,6 +59,7 @@ export function SacredGenerator() {
     nasheedProject,
   } = useMunshid();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [samples, setSamples] = useState<InstrumentSampleBank>({});
   const [mode, setMode] = useState<"manual" | "local">("manual");
   const [arrangeByLyrics, setArrangeByLyrics] = useState(true);
   const [accompanimentMode, setAccompanimentMode] = useState<"melody" | "def-only">("melody");
@@ -88,6 +91,7 @@ export function SacredGenerator() {
       pitch,
       percussion: selectedPercussion,
       renderMode: accompanimentMode,
+      ...(accompanimentMode === "melody" ? { samples } : {}),
       ...(arrangeByLyrics ? { arrangement: nasheedProject } : {}),
       tonicMidi: tuning.tonicMidi,
       degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
@@ -216,7 +220,10 @@ export function SacredGenerator() {
         {mode === "manual" && <ManualComposer />}
 
         {mode === "local" && (
-          <MaqamTuningPanel maqam={analysis.maqam} />
+          <>
+            <MaqamTuningPanel maqam={analysis.maqam} />
+            <InstrumentSamplesPanel bank={samples} onChange={setSamples} />
+          </>
         )}
 
         {mode === "local" && (
