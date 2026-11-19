@@ -203,7 +203,7 @@ export function synthesizeInstrumental(opts: InstrumentalOptions) {
   const notes = generateMelody(opts.maqam, seed, bars, {
     degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
     transition,
-    cadenceBars: plan?.bars.filter((bar) => bar.cadence).map((bar) => bar.index),
+    ...(plan ? { cadenceBars: plan.bars.filter((bar) => bar.cadence).map((bar) => bar.index) } : {}),
   });
   let currentBar = -1;
   let beatWithinBar = 0;
