@@ -4,17 +4,13 @@
  */
 
 import { getRhythm, renderPercussion, type PercType } from "./def-engine";
-
-const MAQAM_SCALES: Record<string, number[]> = {
-  // نسب نصف الدرجة تقريبياً / approximate semitone steps
-  بياتي: [0, 1.5, 3, 5, 7, 8, 10],
-  حجاز: [0, 1, 4, 5, 7, 8, 11],
-  راست: [0, 2, 3.5, 5, 7, 9, 10.5],
-  نهاوند: [0, 2, 3, 5, 7, 8, 10],
-  صبا: [0, 1.5, 3, 4, 7, 8, 10],
-  كرد: [0, 1, 3, 5, 7, 8, 10],
-  عجم: [0, 2, 4, 5, 7, 9, 11],
-};
+import {
+  getMaqamStepsCents,
+  isKnownMaqam,
+  midiToFrequency,
+  normalizeTuning,
+  type SimpleMaqamTransition,
+} from "./maqam-tuning";
 
 /** أنماط مدد النغمات لكل مقام (بوحدة الضربة) / note-length patterns per maqam */
 const MELODY_PATTERNS: Record<string, number[]> = {
@@ -46,30 +42,77 @@ function mulberry32(seed: number) {
   };
 }
 
-export type MelodyNote = { degree: number; beats: number; velocity: number };
+export type MelodyNote = {
+  /** Relative pitch in semitones, including fractional microtones. */
+  degree: number;
+  beats: number;
+  velocity: number;
+  maqam: string;
+  bar: number;
+  scaleIndex: number;
+};
 
-/** بناء لحن متنوع ضمن المقام / build a varied melody inside the maqam */
-export function generateMelody(maqam: string, seed: number, bars = 8): MelodyNote[] {
-  const scale = MAQAM_SCALES[maqam] ?? MAQAM_SCALES["نهاوند"]!;
-  const pattern = MELODY_PATTERNS[maqam] ?? MELODY_PATTERNS["راست"]!;
+export type MelodyOptions = {
+  degreeAdjustmentsCents?: readonly number[];
+  transition?: SimpleMaqamTransition | null;
+};
+
+/**
+ * Make a repeatable rehearsal melody from approximate degrees.
+ * A transition is an experimental scale switch using the SAME tonic.
+ * It is not a certified historical modulation pathway (intiqal).
+ */
+export function generateMelody(
+  maqam: string,
+  seed: number,
+  bars = 8,
+  options: MelodyOptions = {},
+): MelodyNote[] {
+  if (!Number.isInteger(bars) || bars < 1 || bars > 400) {
+    throw new RangeError("Invalid number of bars");
+  }
+  const baseMaqam = isKnownMaqam(maqam) ? maqam : "نهاوند";
+  const transition = options.transition && isKnownMaqam(options.transition.targetMaqam) &&
+    Number.isInteger(options.transition.startBar) &&
+    options.transition.startBar >= 1 && options.transition.startBar < bars
+    ? options.transition
+    : null;
   const rand = mulberry32(seed);
   const notes: MelodyNote[] = [];
-  let index = Math.floor(rand() * scale.length);
+  let index = Math.floor(rand() * 7);
 
   for (let bar = 0; bar < bars; bar++) {
+    const currentMaqam = transition && bar >= transition.startBar ? transition.targetMaqam : baseMaqam;
+    const scale = getMaqamStepsCents(
+      currentMaqam,
+      currentMaqam === baseMaqam ? options.degreeAdjustmentsCents : undefined,
+    ).map((cents) => cents / 100);
+    const pattern = MELODY_PATTERNS[currentMaqam] ?? MELODY_PATTERNS["راست"]!;
     const rotate = Math.floor(rand() * pattern.length);
     for (let i = 0; i < pattern.length; i++) {
       const beats = pattern[(i + rotate) % pattern.length]!;
-      // حركة لحنية سلسة: خطوة ±1 غالباً وقفزة أحياناً / mostly stepwise motion
       const r = rand();
       const move = r < 0.55 ? (rand() < 0.5 ? -1 : 1) : r < 0.85 ? 0 : rand() < 0.5 ? -2 : 2;
       index = Math.max(-3, Math.min(scale.length + 2, index + move));
       const octave = index < 0 ? -12 : index >= scale.length ? 12 : 0;
-      const degree = scale[((index % scale.length) + scale.length) % scale.length]! + octave;
-      notes.push({ degree, beats, velocity: 0.65 + rand() * 0.35 });
+      const scaleIndex = ((index % scale.length) + scale.length) % scale.length;
+      let degree = scale[scaleIndex]! + octave;
+      // A tonic landing gives each four-bar phrase a clear reference.
+      const cadence = i === pattern.length - 1 &&
+        ((bar + 1) % 4 === 0 || bar === bars - 1 || (transition && bar + 1 === transition.startBar));
+      if (cadence) {
+        degree = 0;
+        index = 0;
+      }
+      notes.push({
+        degree,
+        beats,
+        velocity: 0.65 + rand() * 0.35,
+        maqam: currentMaqam,
+        bar,
+        scaleIndex: cadence ? 0 : scaleIndex,
+      });
     }
-    // ختام الدورة على درجة القرار أحياناً / occasional cadence on the tonic
-    if (bar % 4 === 3) index = 0;
   }
   return notes;
 }
@@ -108,26 +151,47 @@ export type InstrumentalOptions = {
   rhythm?: string;
   pitch?: number; // بنصف الدرجة / semitones
   percussion?: boolean;
+  tonicMidi?: number;
+  degreeAdjustmentsCents?: number[];
+  /** Experimental same-tonic scale change at half-time. */
+  transitionMaqam?: string;
 };
 
 export function synthesizeInstrumental(opts: InstrumentalOptions) {
   const sampleRate = 22050;
+  if (!Number.isFinite(opts.bpm) || opts.bpm < 40 || opts.bpm > 240 ||
+      !Number.isFinite(opts.duration) || opts.duration <= 0 || opts.duration > 300) {
+    throw new RangeError("Invalid local generator settings");
+  }
   const total = Math.floor(sampleRate * opts.duration);
   const out = new Float32Array(total);
   const seed = opts.seed ?? Math.floor(Math.random() * 100000);
   const beat = 60 / opts.bpm;
   const pitch = opts.pitch ?? 0;
+  const tuning = normalizeTuning({
+    ...(opts.tonicMidi !== undefined ? { tonicMidi: opts.tonicMidi } : {}),
+    ...(opts.degreeAdjustmentsCents ? { degreeAdjustmentsCents: opts.degreeAdjustmentsCents } : {}),
+  }, opts.maqam);
   const timbres = (opts.instruments.length ? opts.instruments : ["oud"]).map(
     (i) => TIMBRE[i] ?? TIMBRE["oud"]!,
   );
 
   // ---- طبقة اللحن / melodic layer ----
-  const notes = generateMelody(opts.maqam, seed, Math.ceil(opts.duration / (beat * 4)) + 4);
+  const audibleBars = Math.max(1, Math.ceil(opts.duration / (beat * 4)));
+  const bars = audibleBars + 4;
+  const transition = opts.transitionMaqam && opts.transitionMaqam !== opts.maqam &&
+    isKnownMaqam(opts.transitionMaqam) && audibleBars >= 2
+    ? { targetMaqam: opts.transitionMaqam, startBar: Math.max(1, Math.floor(audibleBars / 2)) }
+    : null;
+  const notes = generateMelody(opts.maqam, seed, bars, {
+    degreeAdjustmentsCents: tuning.degreeAdjustmentsCents,
+    transition,
+  });
   let cursor = 0;
   notes.forEach((note, n) => {
     const start = Math.floor(cursor * sampleRate);
     if (start >= total) return;
-    const freq = 220 * Math.pow(2, (note.degree + pitch) / 12);
+    const freq = midiToFrequency(tuning.tonicMidi + note.degree + pitch);
     const t = timbres[n % timbres.length]!;
     const len = Math.floor(note.beats * beat * sampleRate * 1.6);
     for (let i = 0; i < len && start + i < total; i++) {
