@@ -25,6 +25,7 @@ export function SmartListener() {
     setSourceName,
     setAnalysis,
     setGeneration,
+    resetTuning,
     setDefDuringRecording,
     setStep,
     status,
@@ -42,6 +43,7 @@ export function SmartListener() {
       origin: "manual" as const,
     };
     setAnalysis(manual);
+    resetTuning(preset.id);
     setSourceName("اختيار المقام يدويًا");
     setGeneration(
       voiceOnly
