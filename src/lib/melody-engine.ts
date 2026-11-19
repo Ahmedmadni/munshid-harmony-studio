@@ -118,7 +118,7 @@ export class MelodyEngine {
       const decay = release / (1 + i * 0.55);
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.42 * amps[i], t + 0.004);
+      g.gain.linearRampToValueAtTime(0.42 * amps[i]!, t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
       g.connect(body);
 
