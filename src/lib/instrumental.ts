@@ -3,14 +3,14 @@
  * Local instrumental synthesis with seeded variation and a steady iqaa.
  */
 
-import { getRhythm, renderPercussion, type PercType } from "./def-engine";
+import { getRhythm, renderPercussion, type PercType } from "./def-engine.ts";
 import {
   getMaqamStepsCents,
   isKnownMaqam,
   midiToFrequency,
   normalizeTuning,
   type SimpleMaqamTransition,
-} from "./maqam-tuning";
+} from "./maqam-tuning.ts";
 
 /** أنماط مدد النغمات لكل مقام (بوحدة الضربة) / note-length patterns per maqam */
 const MELODY_PATTERNS: Record<string, number[]> = {
