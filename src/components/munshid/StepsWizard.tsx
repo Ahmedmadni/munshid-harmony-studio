@@ -14,7 +14,7 @@ export function StepsWizard() {
         <div key={label} className="flex flex-1 items-center gap-2">
           <button
             type="button"
-            disabled={!unlocked[i] || (status === "recording" && step !== i)}
+            disabled={!unlocked[i] || ((status === "recording" || status === "preparing") && step !== i)}
             onClick={() => setStep(i)}
             className={cn(
               "flex min-w-0 w-full items-center justify-center gap-2 rounded-xl border px-2 py-3 text-right transition-colors sm:gap-3 sm:px-4",
