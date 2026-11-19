@@ -9,7 +9,7 @@ import { Waveform } from "./Waveform";
 import { createVocalChain, type VocalChain } from "@/lib/audio-engine";
 import { PERC_TYPES, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
-import { applyMastering, downloadBlob } from "@/lib/mastering";
+import { applyMastering, downloadBlob, mixVocalAndAccompaniment } from "@/lib/mastering";
 import {
   deleteRecording,
   listRecordings,
@@ -60,6 +60,8 @@ export function RecordingStudio() {
   const [mastering, setMastering] = useState(false);
   const [saved, setSaved] = useState<SavedRecording[]>([]);
   const [lastDuration, setLastDuration] = useState(0);
+  const [vocalLevel, setVocalLevel] = useState(100);
+  const [backingLevel, setBackingLevel] = useState(38);
 
   const refresh = useCallback(() => {
     void listRecordings()
@@ -130,7 +132,15 @@ export function RecordingStudio() {
     if (!blobRef.current) return null;
     setMastering(true);
     try {
-      return await applyMastering(blobRef.current);
+      const input = generation?.audioUrl
+        ? await mixVocalAndAccompaniment(
+            blobRef.current,
+            generation.audioUrl,
+            vocalLevel / 100,
+            backingLevel / 100,
+          )
+        : blobRef.current;
+      return await applyMastering(input);
     } catch {
       toast.error("تعذّرت المعالجة النهائية");
       return null;
@@ -147,7 +157,7 @@ export function RecordingStudio() {
   };
 
   const store = async () => {
-    const out = (await master()) ?? blobRef.current;
+    const out = await master();
     if (!out) return;
     await saveRecording({
       id: crypto.randomUUID(),
@@ -162,9 +172,9 @@ export function RecordingStudio() {
   };
 
   const share = async () => {
-    const out = blobRef.current;
+    const out = await master();
     if (!out) return;
-    const file = new File([out], "munshid.webm", { type: out.type || "audio/webm" });
+    const file = new File([out], "munshid.wav", { type: "audio/wav" });
     if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: "منشد", text: shareText });
@@ -180,7 +190,7 @@ export function RecordingStudio() {
 
   const copyLink = async () => {
     await navigator.clipboard.writeText(link);
-    toast.success("تم نسخ الرابط");
+    toast.success("تم نسخ رابط الاستوديو (وليس ملف التسجيل)");
   };
 
   const hit = (type: PercType) => {
@@ -309,6 +319,28 @@ export function RecordingStudio() {
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">المسار الصوتي المسجَّل</p>
             <Waveform url={vocalUrl} />
+            <div className="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+              <p className="font-display text-base">المزج والتصدير النهائي</p>
+              <p className="text-xs text-muted-foreground">
+                تُطبق هذه المستويات على الملف المُصدّر والمحفوظ، ولا تغيّر معاينة التسجيل الخام.
+              </p>
+              <div>
+                <div className="mb-2 flex justify-between text-sm">
+                  <span>صوت المنشد</span>
+                  <span>{vocalLevel}%</span>
+                </div>
+                <Slider min={0} max={150} step={5} value={[vocalLevel]} onValueChange={([v]) => setVocalLevel(v ?? 100)} />
+              </div>
+              {generation.audioUrl && (
+                <div>
+                  <div className="mb-2 flex justify-between text-sm">
+                    <span>اللحن المصاحب</span>
+                    <span>{backingLevel}%</span>
+                  </div>
+                  <Slider min={0} max={100} step={5} value={[backingLevel]} onValueChange={([v]) => setBackingLevel(v ?? 38)} />
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button className="min-h-12 flex-1" disabled={mastering} onClick={() => void exportFinal()}>
                 {mastering ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
@@ -324,7 +356,7 @@ export function RecordingStudio() {
               </Button>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" className="min-h-12 flex-1" onClick={() => void share()}>
+              <Button variant="secondary" className="min-h-12 flex-1" disabled={mastering} onClick={() => void share()}>
                 <Share2 className="size-4" /> مشاركة الملف
               </Button>
               <a
@@ -333,7 +365,7 @@ export function RecordingStudio() {
                 target="_blank"
                 rel="noreferrer"
               >
-                واتساب
+                رابط الاستوديو عبر واتساب
               </a>
               <a
                 className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md bg-secondary/60 px-4 text-sm transition-colors hover:bg-secondary"
@@ -341,7 +373,7 @@ export function RecordingStudio() {
                 target="_blank"
                 rel="noreferrer"
               >
-                إكس (تويتر)
+                رابط الاستوديو عبر إكس
               </a>
               <Button variant="secondary" className="min-h-12" onClick={() => void copyLink()}>
                 <Copy className="size-4" /> نسخ الرابط
