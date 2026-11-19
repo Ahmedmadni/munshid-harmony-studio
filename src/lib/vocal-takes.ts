@@ -11,20 +11,25 @@ export type VocalTake = {
   pan: number; // -1 (left)..1 (right)
   offsetMs: number; // -2000..2000, positive delays the track
   muted: boolean;
+  /** Removed milliseconds from the original microphone recording. */
+  trimStartMs?: number;
+  trimEndMs?: number;
 };
 
-export type VocalTakeSetting = Pick<VocalTake, "gain" | "pan" | "offsetMs" | "muted">;
+export type VocalTakeSetting = Pick<VocalTake, "gain" | "pan" | "offsetMs" | "muted" | "trimStartMs" | "trimEndMs">;
 
 export type VocalClipPlan = {
   startSeconds: number;
   skipSeconds: number;
   endSeconds: number;
+  playSeconds: number;
   gain: number;
   pan: number;
 };
 
 export const MAX_VOCAL_TAKES = 6;
 export const MAX_VOCAL_DURATION_SECONDS = 180;
+export const MAX_TIMELINE_OFFSET_MS = 30000;
 
 export function validateVocalTake(take: VocalTake): void {
   if (typeof take.id !== "string" || !take.id || !(take.blob instanceof Blob) || !take.blob.size) {
@@ -32,9 +37,14 @@ export function validateVocalTake(take: VocalTake): void {
   }
   if (!Number.isFinite(take.gain) || take.gain < 0 || take.gain > 1.5 ||
       !Number.isFinite(take.pan) || take.pan < -1 || take.pan > 1 ||
-      !Number.isInteger(take.offsetMs) || Math.abs(take.offsetMs) > 2000) {
+      !Number.isInteger(take.offsetMs) || take.offsetMs < -MAX_TIMELINE_OFFSET_MS || take.offsetMs > MAX_TIMELINE_OFFSET_MS ||
+      !validTrimMs(take.trimStartMs) || !validTrimMs(take.trimEndMs)) {
     throw new RangeError("Invalid vocal take mixing controls");
   }
+}
+
+function validTrimMs(value: number | undefined): boolean {
+  return value === undefined || (Number.isInteger(value) && value >= 0 && value <= MAX_VOCAL_DURATION_SECONDS * 1000);
 }
 
 export function planVocalClip(
@@ -47,17 +57,23 @@ export function planVocalClip(
   }
   if (!Number.isFinite(controls.gain) || controls.gain < 0 || controls.gain > 1.5 ||
       !Number.isFinite(controls.pan) || controls.pan < -1 || controls.pan > 1 ||
-      !Number.isInteger(controls.offsetMs) || Math.abs(controls.offsetMs) > 2000) {
+      !Number.isInteger(controls.offsetMs) || controls.offsetMs < -MAX_TIMELINE_OFFSET_MS || controls.offsetMs > MAX_TIMELINE_OFFSET_MS ||
+      !validTrimMs(controls.trimStartMs) || !validTrimMs(controls.trimEndMs)) {
     throw new RangeError("Invalid vocal mix settings");
   }
   if (controls.muted || controls.gain === 0) return null;
+  const trimStartSeconds = (controls.trimStartMs ?? 0) / 1000;
+  const trimEndSeconds = (controls.trimEndMs ?? 0) / 1000;
+  if (trimStartSeconds + trimEndSeconds >= durationSeconds - 0.02) return null;
   const startSeconds = Math.max(0, controls.offsetMs / 1000);
-  const skipSeconds = Math.max(0, -controls.offsetMs / 1000);
-  if (skipSeconds >= durationSeconds) return null;
+  const skipSeconds = trimStartSeconds + Math.max(0, -controls.offsetMs / 1000);
+  const playSeconds = Math.max(0, durationSeconds - trimEndSeconds - skipSeconds);
+  if (playSeconds <= 0.02) return null;
   return {
     startSeconds,
     skipSeconds,
-    endSeconds: startSeconds + durationSeconds - skipSeconds,
+    endSeconds: startSeconds + playSeconds,
+    playSeconds,
     gain: controls.gain,
     pan: controls.pan,
   };
@@ -78,6 +94,8 @@ export function defaultVocalTake(blob: Blob, existingCount: number, id: string):
     pan: lead ? 0 : existingCount % 2 === 1 ? -0.4 : 0.4,
     offsetMs: 0,
     muted: false,
+    trimStartMs: 0,
+    trimEndMs: 0,
   };
 }
 
