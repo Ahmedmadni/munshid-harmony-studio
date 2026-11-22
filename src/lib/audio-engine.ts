@@ -70,8 +70,15 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
   });
 
-  const ctx = new AudioContext();
-  await ctx.resume();
+  let ctx: AudioContext;
+  try {
+    ctx = new AudioContext();
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw error;
+  }
+  try {
+    await ctx.resume();
 
   const source = ctx.createMediaStreamSource(stream);
   const highPass = ctx.createBiquadFilter();
@@ -208,6 +215,11 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
     stop,
     dispose,
   };
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    void ctx.close().catch(() => {});
+    throw error;
+  }
 }
 
 /** تسجيل بسيط للمستمع الذكي / simple recorder for the smart listener */
