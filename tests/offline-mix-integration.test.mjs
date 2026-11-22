@@ -331,7 +331,7 @@ test("zero accompaniment gain does not insert backing or attenuate lead", async 
     const mutedBacking = await pcm(await mixNasheedTakes([lead], "https://example.invalid/backing.wav", 0));
     assert.deepEqual(mutedBacking, reference);
     assert.equal(FakeOfflineAudioContext.last.sources.length, 1);
-    assert.equal(calls, 1);
+    assert.equal(calls, 0, "muted backing must not trigger a network request");
   } finally {
     globalThis.AudioContext = oldAudio;
     globalThis.OfflineAudioContext = oldOffline;
