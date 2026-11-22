@@ -143,8 +143,29 @@ export async function mixNasheedTakes(
   for (const take of takes) decoded.push(await decode(take.blob));
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
-    const plan = planVocalClip(audio.duration, take);
-    return plan ? [{ audio, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
+    if (take.muted || take.gain === 0) return [];
+    if (!take.segments) {
+      const plan = planVocalClip(audio.duration, take);
+      return plan ? [{ audio, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
+    }
+    return take.segments.flatMap((segment) => {
+      if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
+        throw new RangeError("Segment exceeds decoded recording duration");
+      }
+      const startSeconds = segment.timelineStartMs / 1000 + Math.max(0, take.offsetMs / 1000);
+      const negativeSkip = Math.max(0, -take.offsetMs / 1000);
+      const playSeconds = segment.durationMs / 1000 - negativeSkip;
+      if (playSeconds <= 0.02) return [];
+      return [{ audio, plan: {
+        startSeconds,
+        skipSeconds: segment.sourceStartMs / 1000 + negativeSkip,
+        playSeconds,
+        endSeconds: startSeconds + playSeconds,
+        gain: take.gain,
+        pan: take.pan,
+      }, fadeInSeconds: Math.min((segment.fadeInMs ?? 8) / 1000, playSeconds / 2),
+         fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, playSeconds / 2) }];
+    });
   });
   if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
 
