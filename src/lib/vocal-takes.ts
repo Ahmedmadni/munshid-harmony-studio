@@ -121,6 +121,29 @@ export function planVocalClip(
   };
 }
 
+/** Plan an independently placed segment, including clipping at timeline zero. */
+export function planVocalSegment(
+  segment: VocalSegment,
+  decodedDurationSeconds: number,
+  offsetMs: number,
+): Pick<VocalClipPlan, "startSeconds" | "skipSeconds" | "endSeconds" | "playSeconds"> | null {
+  if (!Number.isFinite(decodedDurationSeconds) || decodedDurationSeconds <= 0 ||
+      decodedDurationSeconds > MAX_VOCAL_DURATION_SECONDS ||
+      !Number.isInteger(offsetMs) || Math.abs(offsetMs) > MAX_TIMELINE_OFFSET_MS) {
+    throw new RangeError("Invalid segment timeline settings");
+  }
+  validateSegments([segment]);
+  const sourceStart = segment.sourceStartMs / 1000;
+  const sourceEnd = (segment.sourceStartMs + segment.durationMs) / 1000;
+  if (sourceEnd > decodedDurationSeconds + 0.001) throw new RangeError("Segment exceeds audio source");
+  const rawStart = (segment.timelineStartMs + offsetMs) / 1000;
+  const startSeconds = Math.max(0, rawStart);
+  const skipSeconds = sourceStart + Math.max(0, -rawStart);
+  const playSeconds = Math.min(sourceEnd - skipSeconds, decodedDurationSeconds - skipSeconds);
+  if (playSeconds <= 0.02) return null;
+  return { startSeconds, skipSeconds, playSeconds, endSeconds: startSeconds + playSeconds };
+}
+
 export function defaultVocalTake(blob: Blob, existingCount: number, id: string): VocalTake {
   if (existingCount < 0 || existingCount >= MAX_VOCAL_TAKES) {
     throw new RangeError("Maximum simultaneous vocal takes reached");
