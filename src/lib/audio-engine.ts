@@ -191,12 +191,39 @@ export async function createVocalChain(fx: Effects): Promise<VocalChain> {
   };
 
   const stop = () =>
-    new Promise<Blob>((resolve) => {
-      const finish = () =>
+    new Promise<Blob>((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => fail(new Error("Recording stop timed out")), 8000);
+      const cleanup = () => {
+        clearTimeout(timeout);
+        recorder.removeEventListener("stop", finish);
+        recorder.removeEventListener("error", onError);
+      };
+      const fail = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (chunks.length === 0) {
+          reject(new Error("Recording produced no audio"));
+          return;
+        }
         resolve(new Blob(chunks, { type: recorder.mimeType || supported || "application/octet-stream" }));
-      recorder.onstop = finish;
-      if (recorder.state !== "inactive") recorder.stop();
-      else finish();
+      };
+      const onError = () => fail(new Error("MediaRecorder failed"));
+      recorder.addEventListener("stop", finish);
+      recorder.addEventListener("error", onError);
+      try {
+        if (recorder.state !== "inactive") recorder.stop();
+        else finish();
+      } catch (error) {
+        fail(error instanceof Error ? error : new Error("Unable to stop recording"));
+      }
     });
 
   const dispose = () => {
