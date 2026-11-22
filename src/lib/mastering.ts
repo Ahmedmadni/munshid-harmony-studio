@@ -1,6 +1,6 @@
-import { encodeWav } from "./wav-encoder";
-import { calculateBackingAlignment } from "./audio-alignment";
-import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
+import { encodeWav } from "./wav-encoder.ts";
+import { calculateBackingAlignment } from "./audio-alignment.ts";
+import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes.ts";
 
 /**
  * معالجة ما بعد الإنتاج / Post-production mastering.
