@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitSegment, validateSegments, defaultVocalTake, validateVocalTake } from "../src/lib/vocal-takes.ts";
+import { splitSegment, planVocalSegment, validateSegments, defaultVocalTake, validateVocalTake } from "../src/lib/vocal-takes.ts";
 
 test("split preserves source content and timeline continuity without editing original audio", () => {
   const original = { id: "clip", sourceStartMs: 500, durationMs: 2000, timelineStartMs: 1000 };
@@ -43,4 +43,16 @@ test("persisted segment data is validated before audio rendering", () => {
   assert.throws(() => validateVocalTake(take), RangeError);
   take.segments = [{ id: "x", sourceStartMs: 0, durationMs: 500, timelineStartMs: 0, fadeInMs: 400, fadeOutMs: 400 }];
   assert.throws(() => validateVocalTake(take), RangeError);
+});
+
+test("negative offsets clip only audio before timeline zero, not the whole segment", () => {
+  const clip = { id: "clip", sourceStartMs: 1000, durationMs: 2000, timelineStartMs: 500 };
+  assert.deepEqual(planVocalSegment(clip, 5, 250), {
+    startSeconds: 0.75, skipSeconds: 1, playSeconds: 2, endSeconds: 2.75,
+  });
+  assert.deepEqual(planVocalSegment(clip, 5, -1000), {
+    startSeconds: 0, skipSeconds: 1.5, playSeconds: 1.5, endSeconds: 1.5,
+  });
+  assert.equal(planVocalSegment(clip, 5, -3000), null);
+  assert.throws(() => planVocalSegment({ ...clip, durationMs: 5000 }, 5, 0), RangeError);
 });
