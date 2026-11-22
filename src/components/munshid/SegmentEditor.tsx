@@ -26,10 +26,7 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
     const usable = durationMs - trimStart - trimEnd;
     if (usable < 80) return;
     onChange({
-      segments: [{ id: "clip-1", sourceStartMs: trimStart, durationMs: usable, timelineStartMs: Math.max(0, take.offsetMs) }],
-      trimStartMs: 0,
-      trimEndMs: 0,
-      offsetMs: 0,
+      segments: [{ id: "clip-1", sourceStartMs: trimStart, durationMs: usable, timelineStartMs: 0 }],
     });
   };
   const update = (id: string, patch: Partial<VocalSegment>) => {
@@ -51,15 +48,16 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
     <div className="space-y-3 rounded-lg border border-border p-3" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-sm">تحرير المقاطع المستقلة</strong>
-        {segments ? (
+        {segments !== undefined ? (
           <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onChange({ segments: undefined })}>العودة للمسار الأصلي</Button>
         ) : (
           <Button type="button" size="sm" variant="secondary" disabled={disabled || durationMs < 80} onClick={activate}>تفعيل تقسيم المسار</Button>
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        اختر موضع التقسيم داخل التسجيل، حرّك المقاطع، واضبط تدرج الدخول والخروج لتخفيف النقرات عند التقاء المقاطع. الأصل لا يتغير.
+        اختر موضع التقسيم داخل التسجيل، حرّك المقاطع، واضبط تدرج الدخول والخروج. يمكنك حذف جميع المقاطع من هذا المسار واستعادة التسجيل الأصلي في أي وقت.
       </p>
+      {segments?.length === 0 && <p className="text-xs text-muted-foreground">كل المقاطع محذوفة من هذا المسار. التسجيل الأصلي ما زال محفوظا ويمكن استعادته.</p>}
       {segments?.map((segment, index) => (
         <div key={segment.id} className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -67,7 +65,7 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
             <div className="flex flex-wrap gap-1">
               <Button type="button" size="sm" variant="outline" onClick={() => setCollapsed(prev => ({ ...prev, [segment.id]: !prev[segment.id] }))}>{collapsed[segment.id] ? "إظهار الأدوات" : "طي الأدوات"}</Button>
               <Button type="button" size="sm" variant="outline" disabled={disabled || segments.length >= MAX_VOCAL_SEGMENTS || segment.durationMs < 80} onClick={() => split(index)}>تقسيم عند المؤشر</Button>
-              <Button type="button" size="sm" variant="ghost" disabled={disabled || segments.length <= 1} onClick={() => onChange({ segments: segments.filter(s => s.id !== segment.id) })}>حذف المقطع</Button>
+              <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange({ segments: segments.filter(s => s.id !== segment.id) })}>حذف المقطع</Button>
             </div>
           </div>
           {!collapsed[segment.id] && <><div className="flex items-center justify-between text-xs"><span>نقطة التقسيم داخل المقطع</span><span dir="ltr">{formatSeconds((splitPositions[segment.id] ?? Math.floor(segment.durationMs / 2)) / 1000)}</span></div>
@@ -84,7 +82,7 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
           </div></>}
         </div>
       ))}
-      {segments && <p className="text-xs text-muted-foreground">عدد المقاطع: {segments.length} / {MAX_VOCAL_SEGMENTS}. الحفظ المحلي يحتفظ بهذه التعديلات.</p>}
+      {segments !== undefined && <p className="text-xs text-muted-foreground">عدد المقاطع: {segments.length} / {MAX_VOCAL_SEGMENTS}. الحفظ المحلي يحتفظ بهذه التعديلات.</p>}
     </div>
   );
 }
