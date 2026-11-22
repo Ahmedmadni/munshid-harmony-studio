@@ -37,7 +37,7 @@ class FakeOfflineAudioContext {
         this.duration = duration ?? this.buffer.duration;
         ctx.sources.push(this);
       },
-      stop() {},
+      stop(when) { this.stopAt = when; },
     };
     return node;
   }
@@ -59,7 +59,9 @@ class FakeOfflineAudioContext {
       const events = gain.events;
       const begin = Math.round(source.when * this.sampleRate);
       const offset = Math.round(source.skip * this.sampleRate);
-      const frames = Math.round(source.duration * this.sampleRate);
+      const frames = source.loop
+        ? Math.max(0, Math.round((source.stopAt ?? out.length / this.sampleRate) * this.sampleRate) - begin)
+        : Math.round(source.duration * this.sampleRate);
       for (let j = 0; j < frames && begin + j < out.length; j++) {
         const t = (begin + j) / this.sampleRate;
         let level = events.length ? events[0].value : gain.value;
@@ -75,7 +77,10 @@ class FakeOfflineAudioContext {
           }
           level = current.value;
         }
-        out[begin + j] += (source.buffer.getChannelData(0)[offset + j] ?? 0) * level;
+        const sourceFrame = source.loop
+          ? (offset + j) % source.buffer.length
+          : offset + j;
+        out[begin + j] += (source.buffer.getChannelData(0)[sourceFrame] ?? 0) * level;
       }
     }
     return {
@@ -282,6 +287,54 @@ test("failed backing download stops export rather than silently omitting accompa
     await assert.rejects(mixNasheedTakes([lead], "https://example.invalid/missing.wav"), /المصاحبة/);
   } finally {
     globalThis.AudioContext = oldAudio;
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test("backing loops across the full vocal timeline and remains audible after its first cycle", async () => {
+  const oldAudio = globalThis.AudioContext;
+  const oldOffline = globalThis.OfflineAudioContext;
+  const oldFetch = globalThis.fetch;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  globalThis.fetch = async () => ({ ok: true, blob: async () => new Blob([new Uint8Array([9])]) });
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    lead.segments = [{ id: "late", sourceStartMs: 0, durationMs: 80, timelineStartMs: 140 }];
+    const withoutBacking = await pcm(await mixNasheedTakes([lead]));
+    const withBacking = await pcm(await mixNasheedTakes([lead], "https://example.invalid/backing.wav", 0.4));
+    const backing = FakeOfflineAudioContext.last.sources.at(-1);
+    assert.equal(backing.loop, true);
+    assert.ok(Math.abs(backing.stopAt - 0.22) < 1e-9);
+    assert.equal(withoutBacking[Math.round(0.12 * 44100)], 0, "vocal is silent before the late clip");
+    assert.ok(withBacking[Math.round(0.12 * 44100)] > 0.05, "backing continues into its second loop");
+    assert.ok(withBacking[Math.round(0.205 * 44100)] > 0.05, "backing continues into its third loop");
+    assert.ok(withBacking[Math.round(0.16 * 44100)] > 0.1, "vocal and backing overlap");
+  } finally {
+    globalThis.AudioContext = oldAudio;
+    globalThis.OfflineAudioContext = oldOffline;
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test("zero accompaniment gain does not insert backing or attenuate lead", async () => {
+  const oldAudio = globalThis.AudioContext;
+  const oldOffline = globalThis.OfflineAudioContext;
+  const oldFetch = globalThis.fetch;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return { ok: true, blob: async () => new Blob([new Uint8Array([9])]) }; };
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    const reference = await pcm(await mixNasheedTakes([lead]));
+    const mutedBacking = await pcm(await mixNasheedTakes([lead], "https://example.invalid/backing.wav", 0));
+    assert.deepEqual(mutedBacking, reference);
+    assert.equal(FakeOfflineAudioContext.last.sources.length, 1);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.AudioContext = oldAudio;
+    globalThis.OfflineAudioContext = oldOffline;
     globalThis.fetch = oldFetch;
   }
 });
