@@ -1,3 +1,4 @@
+import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
 import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
 import { calculateBackingAlignment } from "./audio-alignment.ts";
@@ -39,7 +40,8 @@ function normalizeAudio(buffer: AudioBuffer, target = 0.89) {
 }
 
 /** ضغط + معادل ترددي عبر عرض دون اتصال / compression + EQ via offline render */
-async function compressAndEq(buffer: AudioBuffer): Promise<AudioBuffer> {
+async function compressAndEq(buffer: AudioBuffer, preset: VocalMasterPreset): Promise<AudioBuffer> {
+  const settings = getVocalMasterSettings(preset);
   const off = new OfflineAudioContext(
     buffer.numberOfChannels,
     buffer.length,
@@ -50,34 +52,34 @@ async function compressAndEq(buffer: AudioBuffer): Promise<AudioBuffer> {
 
   const hp = off.createBiquadFilter();
   hp.type = "highpass";
-  hp.frequency.value = 70;
+  hp.frequency.value = settings.highPassHz;
 
   const presence = off.createBiquadFilter();
   presence.type = "peaking";
   presence.frequency.value = 3200; // إبراز وضوح الصوت البشري
   presence.Q.value = 0.9;
-  presence.gain.value = 3;
+  presence.gain.value = settings.presenceDb;
 
   const warmth = off.createBiquadFilter();
   warmth.type = "peaking";
   warmth.frequency.value = 220;
   warmth.Q.value = 0.8;
-  warmth.gain.value = 1.5;
+  warmth.gain.value = settings.warmthDb;
 
   const air = off.createBiquadFilter();
   air.type = "highshelf";
   air.frequency.value = 9000;
-  air.gain.value = 2;
+  air.gain.value = settings.airDb;
 
   const comp = off.createDynamicsCompressor();
-  comp.threshold.value = -18;
+  comp.threshold.value = settings.compressorThresholdDb;
   comp.knee.value = 12;
-  comp.ratio.value = 3;
+  comp.ratio.value = settings.compressorRatio;
   comp.attack.value = 0.008;
   comp.release.value = 0.18;
 
   const out = off.createGain();
-  out.gain.value = 1.1;
+  out.gain.value = settings.outputGain;
 
   src.connect(hp).connect(warmth).connect(presence).connect(air).connect(comp).connect(out);
   out.connect(off.destination);
@@ -219,9 +221,9 @@ export async function mixVocalAndAccompaniment(
 }
 
 /** السلسلة الكاملة: تطبيع ← ضغط ← معادل ← WAV */
-export async function applyMastering(blob: Blob): Promise<Blob> {
+export async function applyMastering(blob: Blob, preset: VocalMasterPreset = "clear"): Promise<Blob> {
   const decoded = await decode(blob);
-  const processed = await compressAndEq(decoded);
+  const processed = await compressAndEq(decoded, preset);
   normalizeAudio(processed);
   protectMixPeak(processed);
   return encodeWav(processed);
