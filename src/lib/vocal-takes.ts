@@ -44,7 +44,7 @@ export const MAX_TIMELINE_OFFSET_MS = 30000;
 export const MAX_VOCAL_SEGMENTS = 24;
 
 export function validateSegments(segments: VocalSegment[]): void {
-  if (!Array.isArray(segments) || segments.length < 1 || segments.length > MAX_VOCAL_SEGMENTS) throw new RangeError("Invalid segment count");
+  if (!Array.isArray(segments) || segments.length > MAX_VOCAL_SEGMENTS) throw new RangeError("Invalid segment count");
   const ids = new Set<string>();
   for (const segment of segments) {
     if (!segment.id || ids.has(segment.id) || !Number.isInteger(segment.sourceStartMs) || segment.sourceStartMs < 0 ||
