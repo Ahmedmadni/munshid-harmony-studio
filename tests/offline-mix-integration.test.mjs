@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mixNasheedTakes } from "../src/lib/mastering.ts";
+import { defaultVocalTake } from "../src/lib/vocal-takes.ts";
+
+function audioBuffer(samples, sampleRate = 44100) {
+  return {
+    numberOfChannels: 1, length: samples.length, sampleRate,
+    duration: samples.length / sampleRate,
+    getChannelData: () => samples,
+  };
+}
+const sourceSamples = Float32Array.from({ length: 4410 }, () => 0.5);
+const sourceAudio = audioBuffer(sourceSamples);
+
+class FakeAudioContext {
+  async decodeAudioData() { return sourceAudio; }
+  async close() {}
+}
+class FakeOfflineAudioContext {
+  static last;
+  constructor(channels, length, sampleRate) {
+    this.length = length;
+    this.sampleRate = sampleRate;
+    this.sources = [];
+    this.destination = {};
+    FakeOfflineAudioContext.last = this;
+  }
+  createBufferSource() {
+    const ctx = this;
+    const node = {
+      buffer: null,
+      connect(next) { this.next = next; return next; },
+      start(when, skip = 0, duration) {
+        this.when = when;
+        this.skip = skip;
+        this.duration = duration ?? this.buffer.duration;
+        ctx.sources.push(this);
+      },
+      stop() {},
+    };
+    return node;
+  }
+  createGain() {
+    const param = {
+      value: 1, events: [],
+      setValueAtTime(value, time) { this.events.push({ value, time, type: "set" }); },
+      linearRampToValueAtTime(value, time) { this.events.push({ value, time, type: "ramp" }); },
+    };
+    return { gain: param, connect(next) { this.next = next; return next; } };
+  }
+  createStereoPanner() {
+    return { pan: { value: 0 }, connect(next) { this.next = next; return next; } };
+  }
+  async startRendering() {
+    const out = new Float32Array(this.length);
+    for (const source of this.sources) {
+      const gain = source.next.gain;
+      const events = gain.events;
+      const begin = Math.round(source.when * this.sampleRate);
+      const offset = Math.round(source.skip * this.sampleRate);
+      const frames = Math.round(source.duration * this.sampleRate);
+      for (let j = 0; j < frames && begin + j < out.length; j++) {
+        const t = (begin + j) / this.sampleRate;
+        let level = events.length ? events[0].value : gain.value;
+        for (let i = 1; i < events.length; i++) {
+          const previous = events[i - 1];
+          const current = events[i];
+          if (t < current.time) {
+            if (current.type === "ramp" && current.time > previous.time) {
+              const fraction = Math.max(0, (t - previous.time) / (current.time - previous.time));
+              level = previous.value + fraction * (current.value - previous.value);
+            }
+            break;
+          }
+          level = current.value;
+        }
+        out[begin + j] += (source.buffer.getChannelData(0)[offset + j] ?? 0) * level;
+      }
+    }
+    return {
+      numberOfChannels: 2, length: out.length, sampleRate: this.sampleRate,
+      getChannelData: () => out,
+    };
+  }
+}
+
+function pcm(blob) {
+  return blob.arrayBuffer().then(data => {
+    const view = new DataView(data);
+    return Array.from({ length: view.getUint32(40, true) / 4 }, (_, i) => view.getInt16(44 + i * 4, true) / 32768);
+  });
+}
+function peak(samples, from, to) {
+  return Math.max(...samples.slice(Math.round(from * 44100), Math.round(to * 44100)).map(Math.abs));
+}
+
+test("offline multitrack export contains silence in clip gaps, voice in clips and fade transitions", async () => {
+  const previousAudio = globalThis.AudioContext;
+  const previousOffline = globalThis.OfflineAudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  try {
+    const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    take.segments = [
+      { id: "one", sourceStartMs: 0, durationMs: 30, timelineStartMs: 0, fadeInMs: 5, fadeOutMs: 5 },
+      { id: "two", sourceStartMs: 40, durationMs: 30, timelineStartMs: 60, fadeInMs: 5, fadeOutMs: 5 },
+    ];
+    const wav = await mixNasheedTakes([take]);
+    const samples = await pcm(wav);
+    assert.equal(wav.type, "audio/wav");
+    assert.equal(FakeOfflineAudioContext.last.sources.length, 2);
+    assert.ok(peak(samples, 0.01, 0.02) > 0.3, "first clip is audible");
+    assert.equal(peak(samples, 0.035, 0.055), 0, "gap must be silent");
+    assert.ok(peak(samples, 0.07, 0.08) > 0.3, "second clip is audible");
+    assert.ok(Math.abs(samples[0]) < 0.001, "fade in starts at silence");
+    assert.ok(Math.abs(samples[Math.round(0.029 * 44100)]) < 0.15, "fade out lowers final samples");
+  } finally {
+    globalThis.AudioContext = previousAudio;
+    globalThis.OfflineAudioContext = previousOffline;
+  }
+});
+
+test("offline export advances a clip across timeline zero without moving later clips", async () => {
+  const previousAudio = globalThis.AudioContext;
+  const previousOffline = globalThis.OfflineAudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  try {
+    const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    take.offsetMs = -20;
+    take.segments = [
+      { id: "a", sourceStartMs: 0, durationMs: 40, timelineStartMs: 0 },
+      { id: "b", sourceStartMs: 50, durationMs: 40, timelineStartMs: 60 },
+    ];
+    const wav = await mixNasheedTakes([take]);
+    const samples = await pcm(wav);
+    assert.deepEqual(FakeOfflineAudioContext.last.sources.map(s => [s.when, s.skip, s.duration]), [
+      [0, 0.02, 0.02], [0.04, 0.05, 0.04],
+    ]);
+    assert.equal(peak(samples, 0.025, 0.035), 0);
+    assert.ok(peak(samples, 0.05, 0.07) > 0.3);
+  } finally {
+    globalThis.AudioContext = previousAudio;
+    globalThis.OfflineAudioContext = previousOffline;
+  }
+});
