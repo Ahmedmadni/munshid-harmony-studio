@@ -305,7 +305,7 @@ test("backing loops across the full vocal timeline and remains audible after its
     const withBacking = await pcm(await mixNasheedTakes([lead], "https://example.invalid/backing.wav", 0.4));
     const backing = FakeOfflineAudioContext.last.sources.at(-1);
     assert.equal(backing.loop, true);
-    assert.equal(backing.stopAt, 0.22);
+    assert.ok(Math.abs(backing.stopAt - 0.22) < 1e-9);
     assert.equal(withoutBacking[Math.round(0.12 * 44100)], 0, "vocal is silent before the late clip");
     assert.ok(withBacking[Math.round(0.12 * 44100)] > 0.05, "backing continues into its second loop");
     assert.ok(withBacking[Math.round(0.205 * 44100)] > 0.05, "backing continues into its third loop");
