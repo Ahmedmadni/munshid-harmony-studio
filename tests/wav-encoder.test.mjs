@@ -5,7 +5,7 @@ import { encodeWav } from "../src/lib/wav-encoder.ts";
 function buffer(channels, sampleRate = 44100) {
   return {
     numberOfChannels: channels.length,
-    length: channels[0].length,
+    length: channels[0]?.length ?? 0,
     sampleRate,
     getChannelData: index => channels[index],
   };
