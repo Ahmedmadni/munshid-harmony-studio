@@ -18,7 +18,7 @@ export type VocalTake = {
   blob: Blob;
   gain: number; // 0..1.5
   pan: number; // -1 (left)..1 (right)
-  offsetMs: number; // -2000..2000, positive delays the track
+  offsetMs: number; // -30000..30000, positive delays the track
   muted: boolean;
   /** Removed milliseconds from the original microphone recording. */
   trimStartMs?: number;
@@ -82,6 +82,7 @@ export function validateVocalTake(take: VocalTake): void {
       !validTrimMs(take.trimStartMs) || !validTrimMs(take.trimEndMs)) {
     throw new RangeError("Invalid vocal take mixing controls");
   }
+  if (take.segments !== undefined) validateSegments(take.segments);
 }
 
 function validTrimMs(value: number | undefined): boolean {
