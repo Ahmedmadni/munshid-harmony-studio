@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Scissors } from "lucide-react";\nimport { SegmentEditor } from "./SegmentEditor";
+import { ArrowLeftRight, Scissors } from "lucide-react";
+import { SegmentEditor } from "./SegmentEditor";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { clampClipEditMs, formatSeconds, waveformPeaks } from "@/lib/waveform-editor";
@@ -168,7 +169,8 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
         <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onChange({ offsetMs: 0, trimStartMs: 0, trimEndMs: 0 })}>
           إعادة ضبط القص والتوقيت
         </Button>
-      </div>
+      </div>}
+      <SegmentEditor take={take} durationMs={milliseconds} disabled={disabled || !duration} onChange={onChange} />
     </div>
   );
 }
