@@ -22,7 +22,7 @@ export type VocalTake = {
   trimStartMs?: number;
   trimEndMs?: number;
   /** Optional individually movable non-destructive source segments. */
-  segments?: VocalSegment[];
+  segments?: VocalSegment[] | undefined;
 };
 
 export type VocalTakeSetting = Pick<VocalTake, "gain" | "pan" | "offsetMs" | "muted" | "trimStartMs" | "trimEndMs">;
