@@ -34,3 +34,14 @@ test("fades preserve only external boundaries across arbitrary splits", () => {
   assert.throws(() => validateSegments([{ ...original, fadeInMs: 2500, fadeOutMs: 2000 }]), RangeError);
   assert.throws(() => validateSegments([{ ...original, fadeInMs: -10 }]), RangeError);
 });
+
+test("vocal take validation rejects corrupt stored segment lists before export", () => {
+  const blob = new Blob([new Uint8Array([1, 2, 3])]);
+  const take = defaultVocalTake(blob, 0, "lead");
+  take.segments = [{ id: "bad", sourceStartMs: -1, durationMs: 1000, timelineStartMs: 0 }];
+  assert.throws(() => validateVocalTake(take), RangeError);
+  take.segments = [{ id: "ok", sourceStartMs: 0, durationMs: 1000, timelineStartMs: 0, fadeInMs: 10, fadeOutMs: 10 }];
+  assert.doesNotThrow(() => validateVocalTake(take));
+  take.segments = undefined;
+  assert.doesNotThrow(() => validateVocalTake(take));
+});
