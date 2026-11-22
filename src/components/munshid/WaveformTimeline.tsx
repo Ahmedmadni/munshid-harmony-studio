@@ -72,31 +72,30 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        اسحب كتلة الموجة أفقيًا لتحريك بداية المسار، أو غيّر حدود القص أسفلها.
-        الأجزاء المعتمة خارج القص لا تدخل في المزيج.
+        {take.segments ? "هذه موجة التسجيل الأصلي. حرّك الأجزاء من محرر المقاطع أدناه؛ لن يؤثر سحب الموجة الأصلية على مواقعها." : "اسحب كتلة الموجة أفقيًا لتحريك بداية المسار، أو غيّر حدود القص أسفلها. الأجزاء المعتمة خارج القص لا تدخل في المزيج."}
       </p>
       <div
-        role="slider"
-        tabIndex={disabled ? -1 : 0}
-        aria-label={`موضع المسار ${take.name} على الخط الزمني`}
-        aria-valuemin={-MAX_TIMELINE_OFFSET_MS}
-        aria-valuemax={MAX_TIMELINE_OFFSET_MS}
-        aria-valuenow={take.offsetMs}
-        aria-valuetext={`${take.offsetMs} مللي ثانية`}
+        role={take.segments ? "img" : "slider"}
+        tabIndex={disabled || take.segments ? -1 : 0}
+        aria-label={take.segments ? `معاينة موجة التسجيل الأصلي ${take.name}؛ استخدم محرر المقاطع لتحريك الأجزاء` : `موضع المسار ${take.name} على الخط الزمني`}
+        aria-valuemin={take.segments ? undefined : -MAX_TIMELINE_OFFSET_MS}
+        aria-valuemax={take.segments ? undefined : MAX_TIMELINE_OFFSET_MS}
+        aria-valuenow={take.segments ? undefined : take.offsetMs}
+        aria-valuetext={take.segments ? undefined : `${take.offsetMs} مللي ثانية`}
         onKeyDown={(event) => {
-          if (disabled) return;
+          if (disabled || take.segments) return;
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             event.preventDefault();
             shift(take.offsetMs + (event.key === "ArrowRight" ? 250 : -250));
           }
         }}
         onPointerDown={(event) => {
-          if (disabled || !duration) return;
+          if (disabled || take.segments || !duration) return;
           dragRef.current = { x: event.clientX, offset: take.offsetMs };
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={(event) => {
-          if (!dragRef.current || disabled) return;
+          if (!dragRef.current || disabled || take.segments) return;
           const deltaX = event.clientX - dragRef.current.x;
           const deltaSeconds = (deltaX / event.currentTarget.getBoundingClientRect().width) * totalSeconds;
           shift(dragRef.current.offset + deltaSeconds * 1000);
@@ -107,7 +106,7 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
         }}
         onPointerCancel={() => { dragRef.current = null; }}
         className="relative h-20 touch-pan-y overflow-hidden rounded-lg border border-border bg-secondary/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        style={{ direction: "ltr", cursor: disabled ? "not-allowed" : "grab" }}
+        style={{ direction: "ltr", cursor: disabled || take.segments ? "default" : "grab" }}
       >
         <div className="absolute inset-y-0 left-0 w-px bg-primary/70" aria-hidden="true" />
         {duration > 0 && (
