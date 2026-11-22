@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, Scissors } from "lucide-react";
+import { SegmentEditor } from "./SegmentEditor";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { clampClipEditMs, formatSeconds, waveformPeaks } from "@/lib/waveform-editor";
@@ -143,7 +144,7 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
         <span>{formatSeconds(totalSeconds / 2)}</span>
         <span>{formatSeconds(totalSeconds)}</span>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      {!take.segments && <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <div className="flex justify-between gap-1 text-xs">
             <span>قص من البداية</span>
@@ -158,8 +159,8 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
           </div>
           <Slider dir="ltr" disabled={disabled || !duration} min={0} max={Math.max(50, milliseconds - start - 40)} step={25} value={[end]} onValueChange={([v]) => editEnd(v ?? 0)} aria-label={`قص نهاية ${take.name}`} />
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+      </div>}
+      {!take.segments && <div className="flex flex-wrap items-center gap-2">
         <ArrowLeftRight className="size-4 text-muted-foreground" />
         <span className="text-xs text-muted-foreground">الموضع:</span>
         <span className="font-mono text-xs" dir="ltr">{take.offsetMs > 0 ? "+" : ""}{take.offsetMs} ms</span>
@@ -168,7 +169,8 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
         <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onChange({ offsetMs: 0, trimStartMs: 0, trimEndMs: 0 })}>
           إعادة ضبط القص والتوقيت
         </Button>
-      </div>
+      </div>}
+      <SegmentEditor take={take} durationMs={milliseconds} disabled={disabled || !duration} onChange={onChange} />
     </div>
   );
 }
