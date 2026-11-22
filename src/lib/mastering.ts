@@ -105,6 +105,9 @@ export async function mixNasheedTakes(
   if (!Number.isFinite(accompanimentGain) || accompanimentGain < 0 || accompanimentGain > 1) {
     throw new RangeError("Invalid accompaniment level");
   }
+  if (!Number.isFinite(backingOffsetMs) || Math.abs(backingOffsetMs) > 2000) {
+    throw new RangeError("Backing offset must be within ±2000 ms");
+  }
   for (const take of takes) validateVocalTake(take);
 
   // Decode sequentially: some mobile browsers limit concurrently open AudioContexts.
