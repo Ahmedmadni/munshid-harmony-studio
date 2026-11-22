@@ -122,7 +122,7 @@ function encodeWav(buffer: AudioBuffer): Blob {
  * Backing is monitored only; it is introduced once at final export.
  *
  * This does not auto-detect audio hardware latency, match phonemes,
- * synthesize singers. Non-destructive trim settings edit clip boundaries but do\n * not re-encode or alter the recorded source blob.
+ * synthesize singers. Non-destructive trims and segments do not alter the recorded source blob.
  */
 export async function mixNasheedTakes(
   takes: VocalTake[],
@@ -152,9 +152,13 @@ export async function mixNasheedTakes(
       if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
         throw new RangeError("Segment exceeds decoded recording duration");
       }
-      const startSeconds = segment.timelineStartMs / 1000 + Math.max(0, take.offsetMs / 1000);
-      const negativeSkip = Math.max(0, -take.offsetMs / 1000);
-      const playSeconds = segment.durationMs / 1000 - negativeSkip;
+      // The timeline is nonnegative; a negative track offset clips the left edge,
+      // not the source audio before the segment's own start.
+      const rawStart = (segment.timelineStartMs + take.offsetMs) / 1000;
+      const startSeconds = Math.max(0, rawStart);
+      const negativeSkip = Math.max(0, -rawStart);
+      const playSeconds = Math.min(segment.durationMs / 1000 - negativeSkip,
+        audio.duration - segment.sourceStartMs / 1000 - negativeSkip);
       if (playSeconds <= 0.02) return [];
       return [{ audio, plan: {
         startSeconds,
