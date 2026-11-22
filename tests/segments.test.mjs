@@ -34,3 +34,13 @@ test("fades preserve only external boundaries across arbitrary splits", () => {
   assert.throws(() => validateSegments([{ ...original, fadeInMs: 2500, fadeOutMs: 2000 }]), RangeError);
   assert.throws(() => validateSegments([{ ...original, fadeInMs: -10 }]), RangeError);
 });
+
+test("persisted segment data is validated before audio rendering", () => {
+  const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+  take.segments = [{ id: "x", sourceStartMs: 0, durationMs: 500, timelineStartMs: 0 }];
+  validateVocalTake(take);
+  take.segments[0].durationMs = -1;
+  assert.throws(() => validateVocalTake(take), RangeError);
+  take.segments = [{ id: "x", sourceStartMs: 0, durationMs: 500, timelineStartMs: 0, fadeInMs: 400, fadeOutMs: 400 }];
+  assert.throws(() => validateVocalTake(take), RangeError);
+});

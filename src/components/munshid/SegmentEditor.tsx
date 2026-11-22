@@ -18,6 +18,7 @@ type Props = {
 export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
   const segments = take.segments;
   const [splitPositions, setSplitPositions] = useState<Record<string, number>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const activate = () => {
     if (durationMs < 80) return;
     const trimStart = take.trimStartMs ?? 0;
@@ -64,11 +65,12 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span>مقطع {index + 1} — {formatSeconds(segment.durationMs / 1000)}</span>
             <div className="flex flex-wrap gap-1">
+              <Button type="button" size="sm" variant="outline" onClick={() => setCollapsed(prev => ({ ...prev, [segment.id]: !prev[segment.id] }))}>{collapsed[segment.id] ? "إظهار الأدوات" : "طي الأدوات"}</Button>
               <Button type="button" size="sm" variant="outline" disabled={disabled || segments.length >= MAX_VOCAL_SEGMENTS || segment.durationMs < 80} onClick={() => split(index)}>تقسيم عند المؤشر</Button>
               <Button type="button" size="sm" variant="ghost" disabled={disabled || segments.length <= 1} onClick={() => onChange({ segments: segments.filter(s => s.id !== segment.id) })}>حذف المقطع</Button>
             </div>
           </div>
-          <div className="flex items-center justify-between text-xs"><span>نقطة التقسيم داخل المقطع</span><span dir="ltr">{formatSeconds((splitPositions[segment.id] ?? Math.floor(segment.durationMs / 2)) / 1000)}</span></div>
+          {!collapsed[segment.id] && <><div className="flex items-center justify-between text-xs"><span>نقطة التقسيم داخل المقطع</span><span dir="ltr">{formatSeconds((splitPositions[segment.id] ?? Math.floor(segment.durationMs / 2)) / 1000)}</span></div>
           <Slider dir="ltr" min={40} max={Math.max(40, segment.durationMs - 40)} step={10} disabled={disabled || segment.durationMs < 80} value={[splitPositions[segment.id] ?? Math.floor(segment.durationMs / 2)]} onValueChange={([value]) => setSplitPositions(prev => ({ ...prev, [segment.id]: value ?? 40 }))} aria-label={`نقطة تقسيم المقطع ${index + 1}`} />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1"><div className="flex justify-between text-xs"><span>تدرج الدخول</span><span>{segment.fadeInMs ?? 8}ms</span></div><Slider dir="ltr" min={0} max={Math.min(3000, segment.durationMs - (segment.fadeOutMs ?? 8))} step={10} disabled={disabled} value={[segment.fadeInMs ?? 8]} onValueChange={([value]) => update(segment.id, { fadeInMs: value ?? 0 })} aria-label={`تدرج دخول المقطع ${index + 1}`} /></div>
@@ -79,7 +81,7 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => update(segment.id, { timelineStartMs: Math.max(0, segment.timelineStartMs - 250) })}>−250ms</Button>
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => update(segment.id, { timelineStartMs: Math.min(210000, segment.timelineStartMs + 250) })}>+250ms</Button>
-          </div>
+          </div></>}
         </div>
       ))}
       {segments && <p className="text-xs text-muted-foreground">عدد المقاطع: {segments.length} / {MAX_VOCAL_SEGMENTS}. الحفظ المحلي يحتفظ بهذه التعديلات.</p>}
