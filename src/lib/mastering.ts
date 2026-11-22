@@ -1,5 +1,5 @@
 import { calculateBackingAlignment } from "./audio-alignment";
-import { getMixHeadroom, planVocalClip, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
+import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
 
 /**
  * معالجة ما بعد الإنتاج / Post-production mastering.
@@ -149,22 +149,14 @@ export async function mixNasheedTakes(
       return plan ? [{ audio, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
     }
     return take.segments.flatMap((segment) => {
-      if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
-        throw new RangeError("Segment exceeds decoded recording duration");
-      }
-      // The timeline is nonnegative; a negative track offset clips the left edge,
-      // not the source audio before the segment's own start.
-      const rawStart = (segment.timelineStartMs + take.offsetMs) / 1000;
-      const startSeconds = Math.max(0, rawStart);
-      const negativeSkip = Math.max(0, -rawStart);
-      const playSeconds = Math.min(segment.durationMs / 1000 - negativeSkip,
-        audio.duration - segment.sourceStartMs / 1000 - negativeSkip);
-      if (playSeconds <= 0.02) return [];
+      const placement = planVocalSegment(segment, audio.duration, take.offsetMs);
+      if (!placement) return [];
+      const { startSeconds, skipSeconds, playSeconds, endSeconds } = placement;
       return [{ audio, plan: {
         startSeconds,
-        skipSeconds: segment.sourceStartMs / 1000 + negativeSkip,
+        skipSeconds,
         playSeconds,
-        endSeconds: startSeconds + playSeconds,
+        endSeconds,
         gain: take.gain,
         pan: take.pan,
       }, fadeInSeconds: Math.min((segment.fadeInMs ?? 8) / 1000, playSeconds / 2),
