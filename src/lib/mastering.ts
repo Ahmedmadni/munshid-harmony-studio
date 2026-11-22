@@ -143,8 +143,29 @@ export async function mixNasheedTakes(
   for (const take of takes) decoded.push(await decode(take.blob));
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
-    const plan = planVocalClip(audio.duration, take);
-    return plan ? [{ audio, plan }] : [];
+    if (take.muted || take.gain === 0) return [];
+    if (!take.segments) {
+      const plan = planVocalClip(audio.duration, take);
+      return plan ? [{ audio, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
+    }
+    return take.segments.flatMap((segment) => {
+      if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
+        throw new RangeError("Segment exceeds decoded recording duration");
+      }
+      const startSeconds = segment.timelineStartMs / 1000 + Math.max(0, take.offsetMs / 1000);
+      const negativeSkip = Math.max(0, -take.offsetMs / 1000);
+      const playSeconds = segment.durationMs / 1000 - negativeSkip;
+      if (playSeconds <= 0.02) return [];
+      return [{ audio, plan: {
+        startSeconds,
+        skipSeconds: segment.sourceStartMs / 1000 + negativeSkip,
+        playSeconds,
+        endSeconds: startSeconds + playSeconds,
+        gain: take.gain,
+        pan: take.pan,
+      }, fadeInSeconds: Math.min((segment.fadeInMs ?? 8) / 1000, playSeconds / 2),
+         fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, playSeconds / 2) }];
+    });
   });
   if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
 
@@ -161,17 +182,16 @@ export async function mixNasheedTakes(
   const ctx = new OfflineAudioContext(2, frames, sampleRate);
   const headroom = getMixHeadroom(active.length, Boolean(backing && accompanimentGain > 0));
 
-  for (const { audio, plan } of active) {
+  for (const { audio, plan, fadeInSeconds, fadeOutSeconds } of active) {
     const src = ctx.createBufferSource();
     src.buffer = audio;
     const gain = ctx.createGain();
     const level = plan.gain * headroom;
     // 8ms edit-boundary fades avoid audible clicks on hard vocal trims.
-    const fade = Math.min(0.008, plan.playSeconds / 3);
-    gain.gain.setValueAtTime(0, plan.startSeconds);
-    gain.gain.linearRampToValueAtTime(level, plan.startSeconds + fade);
-    gain.gain.setValueAtTime(level, plan.endSeconds - fade);
-    gain.gain.linearRampToValueAtTime(0, plan.endSeconds);
+    gain.gain.setValueAtTime(fadeInSeconds > 0 ? 0 : level, plan.startSeconds);
+    if (fadeInSeconds > 0) gain.gain.linearRampToValueAtTime(level, plan.startSeconds + fadeInSeconds);
+    gain.gain.setValueAtTime(level, plan.endSeconds - fadeOutSeconds);
+    if (fadeOutSeconds > 0) gain.gain.linearRampToValueAtTime(0, plan.endSeconds);
     const pan = ctx.createStereoPanner();
     pan.pan.value = plan.pan;
     src.connect(gain).connect(pan).connect(ctx.destination);

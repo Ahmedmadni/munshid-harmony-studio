@@ -7,6 +7,8 @@ export type VocalSegment = {
   sourceStartMs: number;
   durationMs: number;
   timelineStartMs: number;
+  fadeInMs?: number;
+  fadeOutMs?: number;
 };
 
 export type VocalTake = {
@@ -48,18 +50,24 @@ export function validateSegments(segments: VocalSegment[]): void {
     if (!segment.id || ids.has(segment.id) || !Number.isInteger(segment.sourceStartMs) || segment.sourceStartMs < 0 ||
       !Number.isInteger(segment.durationMs) || segment.durationMs < 40 ||
       segment.sourceStartMs + segment.durationMs > MAX_VOCAL_DURATION_SECONDS * 1000 ||
-      !Number.isInteger(segment.timelineStartMs) || segment.timelineStartMs < 0 || segment.timelineStartMs > (MAX_VOCAL_DURATION_SECONDS + 30) * 1000) {
+      !Number.isInteger(segment.timelineStartMs) || segment.timelineStartMs < 0 || segment.timelineStartMs > (MAX_VOCAL_DURATION_SECONDS + 30) * 1000 ||
+      !validFadeMs(segment.fadeInMs, segment.durationMs) || !validFadeMs(segment.fadeOutMs, segment.durationMs) ||
+      (segment.fadeInMs ?? 0) + (segment.fadeOutMs ?? 0) > segment.durationMs) {
       throw new RangeError("Invalid segment bounds");
     }
     ids.add(segment.id);
   }
 }
 
+function validFadeMs(value: number | undefined, durationMs: number): boolean {
+  return value === undefined || (Number.isInteger(value) && value >= 0 && value <= Math.min(3000, durationMs));
+}
+
 export function splitSegment(segment: VocalSegment, atMs: number): [VocalSegment, VocalSegment] {
   if (!Number.isInteger(atMs) || atMs < 40 || atMs > segment.durationMs - 40) throw new RangeError("Split must leave at least 40ms on either side");
   return [
-    { ...segment, durationMs: atMs },
-    { ...segment, id: segment.id + "-split-" + atMs, sourceStartMs: segment.sourceStartMs + atMs, durationMs: segment.durationMs - atMs, timelineStartMs: segment.timelineStartMs + atMs },
+    { ...segment, durationMs: atMs, fadeInMs: Math.min(segment.fadeInMs ?? 0, atMs), fadeOutMs: 0 },
+    { ...segment, id: segment.id + "-split-" + atMs, sourceStartMs: segment.sourceStartMs + atMs, durationMs: segment.durationMs - atMs, timelineStartMs: segment.timelineStartMs + atMs, fadeInMs: 0, fadeOutMs: Math.min(segment.fadeOutMs ?? 0, segment.durationMs - atMs) },
   ];
 }
 
