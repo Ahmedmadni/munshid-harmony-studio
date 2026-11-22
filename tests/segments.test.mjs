@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitSegment, validateSegments, defaultVocalTake, validateVocalTake } from "../src/lib/vocal-takes.ts";
+import { splitSegment, planVocalSegment, validateSegments, defaultVocalTake, validateVocalTake } from "../src/lib/vocal-takes.ts";
 
 test("split preserves source content and timeline continuity without editing original audio", () => {
   const original = { id: "clip", sourceStartMs: 500, durationMs: 2000, timelineStartMs: 1000 };
@@ -43,4 +43,30 @@ test("persisted segment data is validated before audio rendering", () => {
   assert.throws(() => validateVocalTake(take), RangeError);
   take.segments = [{ id: "x", sourceStartMs: 0, durationMs: 500, timelineStartMs: 0, fadeInMs: 400, fadeOutMs: 400 }];
   assert.throws(() => validateVocalTake(take), RangeError);
+});
+
+test("negative take offsets trim only segments that actually cross timeline zero", () => {
+  const blob = new Blob([new Uint8Array([1])]);
+  const take = defaultVocalTake(blob, 0, "lead");
+  take.offsetMs = -1500;
+  const first = { id: "first", sourceStartMs: 0, durationMs: 2000, timelineStartMs: 0 };
+  const later = { id: "later", sourceStartMs: 2000, durationMs: 2000, timelineStartMs: 3000 };
+  const a = planVocalSegment(first, take);
+  const b = planVocalSegment(later, take);
+  assert.equal(a.startSeconds, 0);
+  assert.equal(a.skipSeconds, 1.5);
+  assert.equal(a.playSeconds, 0.5);
+  assert.equal(b.startSeconds, 1.5);
+  assert.equal(b.skipSeconds, 2);
+  assert.equal(b.playSeconds, 2);
+  assert.equal(planVocalSegment({ ...first, durationMs: 1000 }, take), null);
+});
+
+test("positive take offsets preserve source positions for split clips", () => {
+  const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+  take.offsetMs = 250;
+  const plan = planVocalSegment({ id: "a", sourceStartMs: 800, durationMs: 500, timelineStartMs: 1200 }, take);
+  assert.equal(plan.startSeconds, 1.45);
+  assert.equal(plan.skipSeconds, 0.8);
+  assert.equal(plan.endSeconds, 1.95);
 });
