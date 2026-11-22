@@ -1,5 +1,5 @@
 import { calculateBackingAlignment } from "./audio-alignment";
-import { getMixHeadroom, planVocalClip, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
+import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
 
 /**
  * معالجة ما بعد الإنتاج / Post-production mastering.
@@ -152,19 +152,16 @@ export async function mixNasheedTakes(
       if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
         throw new RangeError("Segment exceeds decoded recording duration");
       }
-      const startSeconds = segment.timelineStartMs / 1000 + Math.max(0, take.offsetMs / 1000);
-      const negativeSkip = Math.max(0, -take.offsetMs / 1000);
-      const playSeconds = segment.durationMs / 1000 - negativeSkip;
-      if (playSeconds <= 0.02) return [];
-      return [{ audio, plan: {
-        startSeconds,
-        skipSeconds: segment.sourceStartMs / 1000 + negativeSkip,
-        playSeconds,
-        endSeconds: startSeconds + playSeconds,
-        gain: take.gain,
-        pan: take.pan,
-      }, fadeInSeconds: Math.min((segment.fadeInMs ?? 8) / 1000, playSeconds / 2),
-         fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, playSeconds / 2) }];
+      const plan = planVocalSegment(segment, take);
+      if (!plan) return [];
+      const playedStartMs = Math.round(plan.skipSeconds * 1000) - segment.sourceStartMs;
+      const remainingFadeIn = Math.max(0, (segment.fadeInMs ?? 8) - playedStartMs);
+      return [{
+        audio,
+        plan,
+        fadeInSeconds: Math.min(remainingFadeIn / 1000, plan.playSeconds / 2),
+        fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, plan.playSeconds / 2),
+      }];
     });
   });
   if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
@@ -194,7 +191,7 @@ export async function mixNasheedTakes(
     src.buffer = audio;
     const gain = ctx.createGain();
     const level = plan.gain * headroom;
-    // 8ms edit-boundary fades avoid audible clicks on hard vocal trims.
+    // Segment fades smooth edit boundaries and overlapping crossfades.
     gain.gain.setValueAtTime(fadeInSeconds > 0 ? 0 : level, plan.startSeconds);
     if (fadeInSeconds > 0) gain.gain.linearRampToValueAtTime(level, plan.startSeconds + fadeInSeconds);
     gain.gain.setValueAtTime(level, plan.endSeconds - fadeOutSeconds);
