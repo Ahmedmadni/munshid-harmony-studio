@@ -114,7 +114,7 @@ export async function mixNasheedTakes(
     if (take.muted || take.gain === 0) return [];
     if (!take.segments) {
       const plan = planVocalClip(audio.duration, take);
-      return plan ? [{ audio, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
+      return plan ? [{ audio, takeIndex: index, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
     }
     return take.segments.flatMap((segment) => {
       if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
@@ -126,6 +126,7 @@ export async function mixNasheedTakes(
       const remainingFadeIn = Math.max(0, (segment.fadeInMs ?? 8) - playedStartMs);
       return [{
         audio,
+        takeIndex: index,
         plan,
         fadeInSeconds: Math.min(remainingFadeIn / 1000, plan.playSeconds / 2),
         fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, plan.playSeconds / 2),
@@ -151,7 +152,7 @@ export async function mixNasheedTakes(
   const ctx = new OfflineAudioContext(2, frames, sampleRate);
   // Count actual audible takes rather than split clips; splitting a take must
   // not silently lower the entire mix volume.
-  const audibleTakeCount = takes.filter((take) => !take.muted && take.gain > 0 && (take.segments === undefined || take.segments.length > 0)).length;
+  const audibleTakeCount = new Set(active.map(({ takeIndex }) => takeIndex)).size;
   const headroom = getMixHeadroom(audibleTakeCount, Boolean(backing && accompanimentGain > 0));
 
   for (const { audio, plan, fadeInSeconds, fadeOutSeconds } of active) {

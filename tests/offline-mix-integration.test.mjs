@@ -145,3 +145,45 @@ test("offline export advances a clip across timeline zero without moving later c
     globalThis.OfflineAudioContext = previousOffline;
   }
 });
+
+test("silent and entirely clipped tracks do not reduce the audible lead's headroom", async () => {
+  const previousAudio = globalThis.AudioContext;
+  const previousOffline = globalThis.OfflineAudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    const silent = defaultVocalTake(new Blob([new Uint8Array([2])]), 1, "chorus");
+    silent.segments = [];
+    const clipped = defaultVocalTake(new Blob([new Uint8Array([3])]), 2, "chorus");
+    clipped.offsetMs = -100;
+    clipped.segments = [{ id: "clipped", sourceStartMs: 0, durationMs: 40, timelineStartMs: 0 }];
+    const reference = await pcm(await mixNasheedTakes([lead]));
+    const withSilent = await pcm(await mixNasheedTakes([lead, silent, clipped]));
+    assert.deepEqual(withSilent, reference);
+    assert.equal(FakeOfflineAudioContext.last.sources.length, 1);
+  } finally {
+    globalThis.AudioContext = previousAudio;
+    globalThis.OfflineAudioContext = previousOffline;
+  }
+});
+
+test("muted chorus and fully muted project are handled without phantom audio", async () => {
+  const previousAudio = globalThis.AudioContext;
+  const previousOffline = globalThis.OfflineAudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    const chorus = defaultVocalTake(new Blob([new Uint8Array([2])]), 1, "chorus");
+    chorus.muted = true;
+    const reference = await pcm(await mixNasheedTakes([lead]));
+    const mixed = await pcm(await mixNasheedTakes([lead, chorus]));
+    assert.deepEqual(mixed, reference);
+    lead.muted = true;
+    await assert.rejects(mixNasheedTakes([lead, chorus]), /مسموع/);
+  } finally {
+    globalThis.AudioContext = previousAudio;
+    globalThis.OfflineAudioContext = previousOffline;
+  }
+});
