@@ -219,7 +219,9 @@ export async function mixVocalAndAccompaniment(
 export async function applyMastering(blob: Blob): Promise<Blob> {
   const decoded = await decode(blob);
   const processed = await compressAndEq(decoded);
-  return encodeWav(normalizeAudio(processed));
+  normalizeAudio(processed);
+  protectMixPeak(processed);
+  return encodeWav(processed);
 }
 
 export function downloadBlob(blob: Blob, filename: string) {
