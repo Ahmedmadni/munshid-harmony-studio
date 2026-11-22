@@ -75,7 +75,7 @@ export function SmartListener() {
         </p>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="space-y-4 rounded-xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
+        <div className="ring-gold space-y-4 rounded-2xl bg-[image:var(--gradient-gold-soft)] p-4 sm:p-5">
           <label className="block font-display text-base" htmlFor="maqam-select">
             المقام الأساسي
           </label>
@@ -92,7 +92,7 @@ export function SmartListener() {
           <p className="text-sm text-muted-foreground">{preset.description}</p>
           <div className="flex flex-wrap gap-1.5" aria-label="درجات المقام الاسترشادية">
             {preset.guideNotes.map((note, i) => (
-              <span key={i} className="rounded-md border border-border bg-background/70 px-2 py-1 text-xs">
+              <span key={i} className="rounded-md border border-primary/25 bg-background/70 px-2 py-1 text-xs text-primary/90">
                 {note}
               </span>
             ))}

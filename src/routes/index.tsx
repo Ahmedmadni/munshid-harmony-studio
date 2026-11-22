@@ -58,12 +58,23 @@ function Home() {
     <div
       className={
         tahajjud
-          ? "min-h-screen bg-background transition-all duration-500 brightness-75 contrast-[1.05]"
-          : "min-h-screen bg-background transition-all duration-500"
+          ? "bg-arabesque min-h-screen bg-background transition-all duration-500 brightness-75 contrast-[1.05]"
+          : "bg-arabesque min-h-screen bg-background transition-all duration-500"
       }
     >
       <StatusBar />
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-5">
+        <section className="mb-8 mt-2 text-center">
+          <p className="text-xs font-medium tracking-[0.3em] text-primary/80">
+            ✦ مقام · إيقاع · صوت ✦
+          </p>
+          <h2 className="text-gold-gradient mx-auto mt-3 max-w-2xl font-display text-3xl leading-snug sm:text-4xl">
+            استوديوك لصناعة الإنشاد
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
+            اختر المقام، ابنِ اللحن بالآلات الشرعية، ثم سجّل صوتك بمؤثرات حية — كل ذلك في مكان واحد.
+          </p>
+        </section>
         <StepsWizard />
         <LyricsArranger />
         <div className="mt-8">{stepPanels[step] ?? stepPanels[0]}</div>

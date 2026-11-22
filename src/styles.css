@@ -62,46 +62,49 @@
 }
 
 /*
- * منشد ستوديو — لوحة ألوان استوديو داكن (فحمي + ذهبي + زمردي)
- * Munshid Studio — dark studio palette (charcoal + gold + emerald)
+ * منشد ستوديو — استوديو ذهبي فاخر
+ * Munshid Studio — luxurious gold studio (deep charcoal + radiant gold + emerald)
  */
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.16 0.012 260);
-  --foreground: oklch(0.96 0.008 90);
-  --card: oklch(0.21 0.014 262);
-  --card-foreground: oklch(0.96 0.008 90);
-  --popover: oklch(0.21 0.014 262);
-  --popover-foreground: oklch(0.96 0.008 90);
-  --primary: oklch(0.79 0.145 85);
-  --primary-foreground: oklch(0.19 0.02 80);
-  --primary-glow: oklch(0.88 0.13 95);
-  --secondary: oklch(0.27 0.018 262);
-  --secondary-foreground: oklch(0.95 0.008 90);
-  --muted: oklch(0.25 0.014 262);
-  --muted-foreground: oklch(0.71 0.016 90);
-  --accent: oklch(0.66 0.128 165);
-  --accent-foreground: oklch(0.16 0.02 165);
-  --destructive: oklch(0.61 0.216 25);
-  --destructive-foreground: oklch(0.97 0.01 90);
-  --border: oklch(0.31 0.016 262);
-  --input: oklch(0.31 0.016 262);
-  --ring: oklch(0.79 0.145 85);
-  --chart-1: oklch(0.79 0.145 85);
-  --chart-2: oklch(0.66 0.128 165);
+  --radius: 0.875rem;
+  --background: oklch(0.145 0.014 265);
+  --foreground: oklch(0.955 0.012 95);
+  --card: oklch(0.195 0.016 263);
+  --card-foreground: oklch(0.955 0.012 95);
+  --popover: oklch(0.2 0.016 263);
+  --popover-foreground: oklch(0.955 0.012 95);
+  --primary: oklch(0.82 0.135 88);
+  --primary-foreground: oklch(0.22 0.03 85);
+  --primary-glow: oklch(0.9 0.12 98);
+  --primary-deep: oklch(0.62 0.12 80);
+  --secondary: oklch(0.255 0.02 263);
+  --secondary-foreground: oklch(0.94 0.01 95);
+  --muted: oklch(0.235 0.016 263);
+  --muted-foreground: oklch(0.7 0.02 95);
+  --accent: oklch(0.68 0.12 168);
+  --accent-foreground: oklch(0.17 0.02 168);
+  --destructive: oklch(0.62 0.21 27);
+  --destructive-foreground: oklch(0.97 0.01 95);
+  --border: oklch(0.3 0.018 263);
+  --input: oklch(0.3 0.018 263);
+  --ring: oklch(0.82 0.135 88);
+  --chart-1: oklch(0.82 0.135 88);
+  --chart-2: oklch(0.68 0.12 168);
   --chart-3: oklch(0.62 0.12 250);
   --chart-4: oklch(0.72 0.15 40);
   --chart-5: oklch(0.7 0.13 320);
-  --sidebar: oklch(0.19 0.014 262);
-  --sidebar-foreground: oklch(0.96 0.008 90);
-  --sidebar-primary: oklch(0.79 0.145 85);
-  --sidebar-primary-foreground: oklch(0.19 0.02 80);
-  --sidebar-accent: oklch(0.27 0.018 262);
-  --sidebar-accent-foreground: oklch(0.95 0.008 90);
-  --sidebar-border: oklch(0.31 0.016 262);
-  --sidebar-ring: oklch(0.79 0.145 85);
-  --gradient-gold: linear-gradient(135deg, var(--primary), var(--primary-glow));
+  --sidebar: oklch(0.175 0.016 263);
+  --sidebar-foreground: oklch(0.955 0.012 95);
+  --sidebar-primary: oklch(0.82 0.135 88);
+  --sidebar-primary-foreground: oklch(0.22 0.03 85);
+  --sidebar-accent: oklch(0.255 0.02 263);
+  --sidebar-accent-foreground: oklch(0.94 0.01 95);
+  --sidebar-border: oklch(0.3 0.018 263);
+  --sidebar-ring: oklch(0.82 0.135 88);
+  --gradient-gold: linear-gradient(135deg, var(--primary-deep), var(--primary) 45%, var(--primary-glow));
+  --gradient-gold-soft: linear-gradient(135deg, color-mix(in oklab, var(--primary) 14%, transparent), color-mix(in oklab, var(--primary-glow) 6%, transparent));
   --shadow-studio: 0 24px 60px -28px color-mix(in oklab, var(--primary) 45%, transparent);
+  --shadow-gold-sm: 0 8px 24px -12px color-mix(in oklab, var(--primary) 40%, transparent);
   --font-display: "Reem Kufi", system-ui, sans-serif;
   --font-body: "Cairo", system-ui, sans-serif;
 }
@@ -109,12 +112,13 @@
 
 /* التطبيق داكن دائماً / app is dark-only, .dark mirrors :root */
 .dark {
-  --background: oklch(0.16 0.012 260);
-  --foreground: oklch(0.96 0.008 90);
+  --background: oklch(0.145 0.014 265);
+  --foreground: oklch(0.955 0.012 95);
 }
 
 @theme inline {
   --color-primary-glow: var(--primary-glow);
+  --color-primary-deep: var(--primary-deep);
   --font-display: var(--font-display);
   --font-sans: var(--font-body);
 }
@@ -141,4 +145,31 @@
   font-family: var(--font-body);
 }
 
+/* زخرفة هندسية إسلامية خافتة للخلفية / subtle Islamic geometric backdrop */
+@utility bg-arabesque {
+  background-image:
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--primary) 9%, transparent) 1px, transparent 0),
+    radial-gradient(circle at 13px 13px, color-mix(in oklab, var(--accent) 6%, transparent) 1px, transparent 0);
+  background-size: 26px 26px;
+}
 
+/* إطار ذهبي متدرج للبطاقات المميزة / gradient gold frame for featured cards */
+@utility ring-gold {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    var(--gradient-gold) border-box;
+}
+
+/* توهج ذهبي خفيف / soft gold glow */
+@utility glow-gold {
+  box-shadow: var(--shadow-gold-sm);
+}
+
+/* نص بتدرج ذهبي / gold gradient text */
+@utility text-gold-gradient {
+  background: var(--gradient-gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
