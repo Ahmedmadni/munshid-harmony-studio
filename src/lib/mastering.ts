@@ -139,7 +139,7 @@ export async function mixNasheedTakes(
   });
   if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
 
-  const backingResponse = accompanimentUrl ? await fetch(accompanimentUrl) : null;
+  const backingResponse = accompanimentUrl && accompanimentGain > 0 ? await fetch(accompanimentUrl) : null;
   if (backingResponse && !backingResponse.ok) {
     throw new Error("تعذّر تحميل المصاحبة");
   }
