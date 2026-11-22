@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatSeconds } from "@/lib/waveform-editor";
-import { MAX_VOCAL_SEGMENTS, splitSegment, type VocalSegment, type VocalTake } from "@/lib/vocal-takes";
+import { MAX_VOCAL_SEGMENTS, initialVocalSegment, splitSegment, type VocalSegment, type VocalTake } from "@/lib/vocal-takes";
 
 type Props = {
   take: VocalTake;
@@ -21,13 +21,11 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const activate = () => {
     if (durationMs < 80) return;
-    const trimStart = take.trimStartMs ?? 0;
-    const trimEnd = take.trimEndMs ?? 0;
-    const usable = durationMs - trimStart - trimEnd;
-    if (usable < 80) return;
-    onChange({
-      segments: [{ id: "clip-1", sourceStartMs: trimStart, durationMs: usable, timelineStartMs: 0 }],
-    });
+    try {
+      onChange({ segments: [initialVocalSegment(durationMs, take)] });
+    } catch {
+      // The button is disabled for recordings shorter than 80ms.
+    }
   };
   const update = (id: string, patch: Partial<VocalSegment>) => {
     onChange({ segments: segments?.map(s => s.id === id ? { ...s, ...patch } : s) });
