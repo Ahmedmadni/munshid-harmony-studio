@@ -20,6 +20,7 @@ import {
   saveRecording,
   type SavedRecording,
 } from "@/lib/recordings";
+import { VOCAL_MASTER_PRESETS, type VocalMasterPreset } from "@/lib/vocal-master-presets";
 import { useMunshid, type Effects } from "@/lib/munshid-store";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +67,7 @@ export function RecordingStudio() {
   const [importing, setImporting] = useState(false);
   const [level, setLevel] = useState(0);
   const [mastering, setMastering] = useState(false);
+  const [masterPreset, setMasterPreset] = useState<VocalMasterPreset>("clear");
   const [saved, setSaved] = useState<SavedRecording[]>([]);
   const [lastDuration, setLastDuration] = useState(0);
   const [backingLevel, setBackingLevel] = useState(38);
@@ -97,7 +99,7 @@ export function RecordingStudio() {
       mixedUrlRef.current = null;
       setMixedPreviewUrl(null);
     }
-  }, [backingLevel, backingOffsetMs, vocalTakes, generation?.audioUrl]);
+  }, [backingLevel, backingOffsetMs, vocalTakes, generation?.audioUrl, masterPreset]);
 
   useEffect(() => () => {
     if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
@@ -279,7 +281,7 @@ export function RecordingStudio() {
         backingLevel / 100,
         backingOffsetMs,
       );
-      return await applyMastering(input);
+      return await applyMastering(input, masterPreset);
     } catch {
       toast.error("تعذّرت المعالجة النهائية");
       return null;
@@ -547,6 +549,19 @@ export function RecordingStudio() {
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">معاينة آخر طبقة مسجلة</p>
             {vocalUrl && <Waveform url={vocalUrl} />}
+            <section className="space-y-3 rounded-xl border border-primary/25 bg-primary/5 p-4" aria-label="إعدادات تحسين الصوت النهائي">
+              <h3 className="font-display text-lg">تحسين صوت المنشد بعد التسجيل</h3>
+              <p className="text-xs text-muted-foreground">اختر طابع الصوت للمزج النهائي. تُطبّق معادلة الترددات والضغط الديناميكي فعليًا عند المعاينة والتصدير، دون تغيير ملفات التسجيل الأصلية.</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(Object.entries(VOCAL_MASTER_PRESETS) as [VocalMasterPreset, typeof VOCAL_MASTER_PRESETS[VocalMasterPreset]][]).map(([key, profile]) => (
+                  <button key={key} type="button" disabled={mastering} aria-pressed={masterPreset === key}
+                    className={cn("min-h-12 rounded-lg border px-2 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+                      masterPreset === key ? "border-primary bg-primary/15 text-primary" : "border-border bg-card hover:border-primary/50")}
+                    onClick={() => setMasterPreset(key)}>{profile.label}</button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{VOCAL_MASTER_PRESETS[masterPreset].description}</p>
+            </section>
             <div className="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
               <p className="font-display text-base">المزج والتصدير النهائي</p>
               <p className="text-xs text-muted-foreground">
