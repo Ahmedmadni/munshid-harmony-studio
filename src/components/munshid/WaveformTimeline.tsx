@@ -159,8 +159,8 @@ export function WaveformTimeline({ take, disabled, onChange }: Props) {
           </div>
           <Slider dir="ltr" disabled={disabled || !duration} min={0} max={Math.max(50, milliseconds - start - 40)} step={25} value={[end]} onValueChange={([v]) => editEnd(v ?? 0)} aria-label={`قص نهاية ${take.name}`} />
         </div>
-      </div>
-      </div>}\n      {!take.segments && <div className="flex flex-wrap items-center gap-2">
+      </div>}
+      {!take.segments && <div className="flex flex-wrap items-center gap-2">
         <ArrowLeftRight className="size-4 text-muted-foreground" />
         <span className="text-xs text-muted-foreground">الموضع:</span>
         <span className="font-mono text-xs" dir="ltr">{take.offsetMs > 0 ? "+" : ""}{take.offsetMs} ms</span>
