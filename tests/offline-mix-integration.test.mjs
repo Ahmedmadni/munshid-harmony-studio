@@ -103,18 +103,18 @@ test("offline multitrack export contains silence in clip gaps, voice in clips an
   try {
     const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
     take.segments = [
-      { id: "one", sourceStartMs: 0, durationMs: 30, timelineStartMs: 0, fadeInMs: 5, fadeOutMs: 5 },
-      { id: "two", sourceStartMs: 40, durationMs: 30, timelineStartMs: 60, fadeInMs: 5, fadeOutMs: 5 },
+      { id: "one", sourceStartMs: 0, durationMs: 40, timelineStartMs: 0, fadeInMs: 5, fadeOutMs: 5 },
+      { id: "two", sourceStartMs: 50, durationMs: 40, timelineStartMs: 70, fadeInMs: 5, fadeOutMs: 5 },
     ];
     const wav = await mixNasheedTakes([take]);
     const samples = await pcm(wav);
     assert.equal(wav.type, "audio/wav");
     assert.equal(FakeOfflineAudioContext.last.sources.length, 2);
     assert.ok(peak(samples, 0.01, 0.02) > 0.3, "first clip is audible");
-    assert.equal(peak(samples, 0.035, 0.055), 0, "gap must be silent");
-    assert.ok(peak(samples, 0.07, 0.08) > 0.3, "second clip is audible");
+    assert.equal(peak(samples, 0.045, 0.065), 0, "gap must be silent");
+    assert.ok(peak(samples, 0.08, 0.09) > 0.3, "second clip is audible");
     assert.ok(Math.abs(samples[0]) < 0.001, "fade in starts at silence");
-    assert.ok(Math.abs(samples[Math.round(0.029 * 44100)]) < 0.15, "fade out lowers final samples");
+    assert.ok(Math.abs(samples[Math.round(0.039 * 44100)]) < 0.15, "fade out lowers final samples");
   } finally {
     globalThis.AudioContext = previousAudio;
     globalThis.OfflineAudioContext = previousOffline;
@@ -130,15 +130,15 @@ test("offline export advances a clip across timeline zero without moving later c
     const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
     take.offsetMs = -20;
     take.segments = [
-      { id: "a", sourceStartMs: 0, durationMs: 40, timelineStartMs: 0 },
+      { id: "a", sourceStartMs: 0, durationMs: 50, timelineStartMs: 0 },
       { id: "b", sourceStartMs: 50, durationMs: 40, timelineStartMs: 60 },
     ];
     const wav = await mixNasheedTakes([take]);
     const samples = await pcm(wav);
     assert.deepEqual(FakeOfflineAudioContext.last.sources.map(s => [s.when, s.skip, s.duration]), [
-      [0, 0.02, 0.02], [0.04, 0.05, 0.04],
+      [0, 0.02, 0.03], [0.04, 0.05, 0.04],
     ]);
-    assert.equal(peak(samples, 0.025, 0.035), 0);
+    assert.equal(peak(samples, 0.032, 0.038), 0);
     assert.ok(peak(samples, 0.05, 0.07) > 0.3);
   } finally {
     globalThis.AudioContext = previousAudio;
