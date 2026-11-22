@@ -69,10 +69,10 @@ function Home() {
             ✦ مقام · إيقاع · صوت ✦
           </p>
           <h2 className="text-gold-gradient mx-auto mt-3 max-w-2xl font-display text-3xl leading-snug sm:text-4xl">
-            استوديوك لصناعة الإنشاد
+            سجّل إنشادك وحسّن صوتك
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            اختر المقام، ابنِ اللحن بالآلات الشرعية، ثم سجّل صوتك بمؤثرات حية — كل ذلك في مكان واحد.
+            ابدأ بتسجيل صوتك أو استيراد مقطع موجود، ثم حسّن الصوت وأضف المؤثرات والكورال والموسيقى الاختيارية، واستمع للمزيج قبل تصديره.
           </p>
         </section>
         <StepsWizard />

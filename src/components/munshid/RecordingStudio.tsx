@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Download, Headphones, Loader2, Mic, Moon, Save, Share2, Square, Trash2 } from "lucide-react";
+import { Copy, Download, Headphones, Loader2, Mic, Moon, Save, Share2, Square, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,6 +63,7 @@ export function RecordingStudio() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const startedAt = useRef<number>(0);
   const [recording, setRecording] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [level, setLevel] = useState(0);
   const [mastering, setMastering] = useState(false);
   const [saved, setSaved] = useState<SavedRecording[]>([]);
@@ -141,6 +142,46 @@ export function RecordingStudio() {
     }
     useMunshid.getState().setStatus("idle");
   }, []);
+
+  const importVocal = async (file: File | undefined) => {
+    if (!file || recording || starting || stopping || importing || mastering) return;
+    if (vocalTakes.length >= MAX_VOCAL_TAKES) {
+      toast.error("وصلت إلى الحد الأقصى للمسارات (6).");
+      return;
+    }
+    if (!file.type.startsWith("audio/")) {
+      toast.error("اختر ملفًا صوتيًا مدعومًا.");
+      return;
+    }
+    if (file.size === 0 || file.size > 80 * 1024 * 1024) {
+      toast.error("يجب أن يكون الملف الصوتي غير فارغ وأقل من 80 ميجابايت.");
+      return;
+    }
+    setImporting(true);
+    try {
+      const ctx = new AudioContext();
+      let duration: number;
+      try {
+        const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+        duration = decoded.duration;
+      } finally {
+        await ctx.close();
+      }
+      if (!Number.isFinite(duration) || duration <= 0 || duration > 180) {
+        toast.error("مدة المقطع يجب أن تكون بين ثانية تقريبًا و3 دقائق كحد أقصى.");
+        return;
+      }
+      const take = defaultVocalTake(file, vocalTakes.length, crypto.randomUUID());
+      take.name = file.name.replace(/\\.[^.]+$/, "").slice(0, 80) || take.name;
+      updateTakes([...vocalTakes, take]);
+      setLastDuration(Math.round(duration));
+      toast.success("تم استيراد المقطع. يمكنك الآن قصه وضبط مستواه ومزجه مع الموسيقى.");
+    } catch {
+      toast.error("تعذّر قراءة الملف الصوتي؛ جرّب WAV أو MP3 أو صيغة يدعمها متصفحك.");
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const start = async () => {
     if (startingRef.current || chainRef.current) return;
@@ -361,21 +402,21 @@ export function RecordingStudio() {
     }
   };
 
-  if (!generation) return null;
+
 
   return (
     <Card className={cn("border-border/80 bg-card", tahajjud && "brightness-[0.82] saturate-75")}>
       <CardHeader>
         <CardTitle className="font-display text-2xl">استوديو التسجيل</CardTitle>
         <p className="text-sm text-muted-foreground">
-          {generation.audioUrl
+          {generation?.audioUrl
             ? "يُشغَّل اللحن في السماعات فقط ويُسجَّل صوتك وحده مع المؤثرات. استخدم سماعة رأس لتجنب تسرب الصوت."
             : "وضع الإنشاد الصوتي فقط: يسجّل صوتك مع المؤثرات دون آلات أو إيقاع، إلا إذا فعّلت الدف يدويًا."}
         </p>
       </CardHeader>
       <CardContent className="space-y-7">
         {/* المقطوعة للسماعة فقط، غير مسجَّلة / instrumental monitor, never recorded */}
-        <audio ref={audioRef} src={generation.audioUrl || undefined} loop className="hidden" />
+        <audio ref={audioRef} src={generation?.audioUrl || undefined} loop className="hidden" />
         <audio ref={guideRef} src={guideUrl || undefined} className="hidden" />
 
         <button
@@ -395,6 +436,15 @@ export function RecordingStudio() {
             إضاءة خافتة + صدى عميق للإنشاد الليلي
           </span>
         </button>
+
+        <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-2">
+          <p className="font-display text-lg">ابدأ بصوتك</p>
+          <p className="text-sm text-muted-foreground">سجّل إنشادًا جديدًا أو أضف مقطعًا صوتيًا لديك. لا يلزم إنشاء موسيقى أولًا؛ يمكنك تحسين الصوت والكورال وتصدير المقطع دون مصاحبة.</p>
+          <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-primary/40 bg-secondary px-4 py-2 text-sm font-medium hover:bg-secondary/80 focus-within:ring-2 focus-within:ring-primary">
+            <Upload className="size-4" /> {importing ? "جارٍ فحص الملف..." : "استيراد مقطع صوتي"}
+            <input type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm" className="sr-only" disabled={importing || recording || starting || stopping || mastering || vocalTakes.length >= MAX_VOCAL_TAKES} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void importVocal(file); }} aria-label="استيراد إنشاد صوتي من الجهاز" />
+          </label>
+        </div>
 
         <LyricsPrompter
           seconds={recording ? elapsedSeconds : rehearsalSeconds}
@@ -502,7 +552,7 @@ export function RecordingStudio() {
               <p className="text-xs text-muted-foreground">
                 تُطبق هذه المستويات على الملف المُصدّر والمحفوظ، ولا تغيّر معاينة التسجيل الخام.
               </p>
-              {generation.audioUrl && (
+              {generation?.audioUrl && (
                 <div>
                   <div className="mb-2 flex justify-between text-sm">
                     <span>اللحن المصاحب</span>

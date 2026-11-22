@@ -2,12 +2,12 @@ import { Check } from "lucide-react";
 import { useMunshid } from "@/lib/munshid-store";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["البدء", "التلحين", "التسجيل"];
+const STEPS = ["الاستماع", "الموسيقى", "تحسين الصوت"];
 
 /** شريط الخطوات الثلاث / three-step wizard header */
 export function StepsWizard() {
-  const { step, setStep, analysis, generation, status } = useMunshid();
-  const unlocked = [true, !!analysis, !!generation];
+  const { step, setStep, status } = useMunshid();
+  const unlocked = [true, true, true];
 
   return (
     <nav className="relative flex w-full min-w-0 items-center gap-1.5 sm:gap-2" aria-label="خطوات العمل">
