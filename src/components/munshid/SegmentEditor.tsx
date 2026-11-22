@@ -22,10 +22,10 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
     if (durationMs < 80) return;
     const trimStart = take.trimStartMs ?? 0;
     const trimEnd = take.trimEndMs ?? 0;
-    const usable = durationMs - trimStart - trimEnd;
+    const usable = Math.max(0, durationMs - trimStart - trimEnd);
     if (usable < 80) return;
     onChange({
-      segments: [{ id: "clip-1", sourceStartMs: trimStart, durationMs: usable, timelineStartMs: Math.max(0, take.offsetMs) }],
+      segments: [{ id: "clip-1", sourceStartMs: trimStart, durationMs: usable, timelineStartMs: Math.max(0, take.offsetMs), fadeInMs: 8, fadeOutMs: 8 }],
       trimStartMs: 0,
       trimEndMs: 0,
       offsetMs: 0,
@@ -41,8 +41,8 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
     const point = Math.max(40, Math.min(segment.durationMs - 40, splitPositions[segment.id] ?? Math.floor(segment.durationMs / 2)));
     const [left, right] = splitSegment(segment, point);
     const next = [...segments];
-    right.id = `clip-${Date.now()}-${index}`;
-    next.splice(index, 1, left, right);
+    right.id = `${segment.id}-split-${point}-${segments.length}`;
+    // Avoid collisions when a restored project already contains this split id.\n    right.id = `${right.id}-${Math.max(0, ...segments.map(s => Number(s.id.split("-").at(-1)) || 0)) + 1}`;\n    next.splice(index, 1, left, right);
     onChange({ segments: next });
   };
 
