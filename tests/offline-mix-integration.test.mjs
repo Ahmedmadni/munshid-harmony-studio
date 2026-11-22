@@ -220,3 +220,68 @@ test("backing alignment rejects out-of-range values before fetching or decoding"
     await assert.rejects(mixNasheedTakes([lead], undefined, 0.38, invalid), RangeError);
   }
 });
+
+test("accompaniment is fetched and scheduled once with delayed alignment and correct level", async () => {
+  const oldAudio = globalThis.AudioContext;
+  const oldOffline = globalThis.OfflineAudioContext;
+  const oldFetch = globalThis.fetch;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  let fetchCount = 0;
+  globalThis.fetch = async () => {
+    fetchCount++;
+    return { ok: true, blob: async () => new Blob([new Uint8Array([9])]) };
+  };
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    const chorus = defaultVocalTake(new Blob([new Uint8Array([2])]), 1, "chorus");
+    await mixNasheedTakes([lead, chorus], "https://example.invalid/backing.wav", 0.25, 20);
+    const sources = FakeOfflineAudioContext.last.sources;
+    assert.equal(fetchCount, 1);
+    assert.equal(sources.length, 3, "two vocals and one backing source");
+    const backing = sources[2];
+    assert.equal(backing.loop, true);
+    assert.equal(backing.when, 0.02);
+    assert.equal(backing.skip, 0);
+    assert.ok(Math.abs(backing.next.gain.value - 0.25 * (0.82 / Math.sqrt(2.6))) < 1e-9);
+  } finally {
+    globalThis.AudioContext = oldAudio;
+    globalThis.OfflineAudioContext = oldOffline;
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test("negative accompaniment alignment wraps within the backing clip", async () => {
+  const oldAudio = globalThis.AudioContext;
+  const oldOffline = globalThis.OfflineAudioContext;
+  const oldFetch = globalThis.fetch;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  globalThis.fetch = async () => ({ ok: true, blob: async () => new Blob([new Uint8Array([9])]) });
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    await mixNasheedTakes([lead], "https://example.invalid/backing.wav", 0.3, -150);
+    const backing = FakeOfflineAudioContext.last.sources.at(-1);
+    assert.equal(backing.loop, true);
+    assert.equal(backing.when, 0);
+    assert.ok(Math.abs(backing.skip - 0.05) < 1e-9);
+  } finally {
+    globalThis.AudioContext = oldAudio;
+    globalThis.OfflineAudioContext = oldOffline;
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test("failed backing download stops export rather than silently omitting accompaniment", async () => {
+  const oldAudio = globalThis.AudioContext;
+  const oldFetch = globalThis.fetch;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.fetch = async () => ({ ok: false, status: 404 });
+  try {
+    const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+    await assert.rejects(mixNasheedTakes([lead], "https://example.invalid/missing.wav"), /المصاحبة/);
+  } finally {
+    globalThis.AudioContext = oldAudio;
+    globalThis.fetch = oldFetch;
+  }
+});
