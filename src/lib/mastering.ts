@@ -144,7 +144,7 @@ export async function mixNasheedTakes(
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
     const plan = planVocalClip(audio.duration, take);
-    return plan ? [{ audio, plan }] : [];
+    return plan ? [{ audio, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
   });
   if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
 
@@ -161,17 +161,16 @@ export async function mixNasheedTakes(
   const ctx = new OfflineAudioContext(2, frames, sampleRate);
   const headroom = getMixHeadroom(active.length, Boolean(backing && accompanimentGain > 0));
 
-  for (const { audio, plan } of active) {
+  for (const { audio, plan, fadeInSeconds, fadeOutSeconds } of active) {
     const src = ctx.createBufferSource();
     src.buffer = audio;
     const gain = ctx.createGain();
     const level = plan.gain * headroom;
     // 8ms edit-boundary fades avoid audible clicks on hard vocal trims.
-    const fade = Math.min(0.008, plan.playSeconds / 3);
-    gain.gain.setValueAtTime(0, plan.startSeconds);
-    gain.gain.linearRampToValueAtTime(level, plan.startSeconds + fade);
-    gain.gain.setValueAtTime(level, plan.endSeconds - fade);
-    gain.gain.linearRampToValueAtTime(0, plan.endSeconds);
+    gain.gain.setValueAtTime(fadeInSeconds > 0 ? 0 : level, plan.startSeconds);
+    if (fadeInSeconds > 0) gain.gain.linearRampToValueAtTime(level, plan.startSeconds + fadeInSeconds);
+    gain.gain.setValueAtTime(level, plan.endSeconds - fadeOutSeconds);
+    if (fadeOutSeconds > 0) gain.gain.linearRampToValueAtTime(0, plan.endSeconds);
     const pan = ctx.createStereoPanner();
     pan.pan.value = plan.pan;
     src.connect(gain).connect(pan).connect(ctx.destination);
