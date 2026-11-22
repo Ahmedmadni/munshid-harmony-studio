@@ -2,7 +2,7 @@
  * Independent real vocal overdubs. A chorus layer is a separately recorded
  * microphone take, NOT a synthetic clone of the lead voice.
  */
-export type VocalTake = {
+export type VocalSegment = {\n  id: string;\n  sourceStartMs: number;\n  durationMs: number;\n  timelineStartMs: number;\n};\n\nexport type VocalTake = {
   id: string;
   name: string;
   role: "lead" | "chorus";
@@ -13,7 +13,7 @@ export type VocalTake = {
   muted: boolean;
   /** Removed milliseconds from the original microphone recording. */
   trimStartMs?: number;
-  trimEndMs?: number;
+  trimEndMs?: number;\n  /** Optional individually movable non-destructive source segments. */\n  segments?: VocalSegment[];
 };
 
 export type VocalTakeSetting = Pick<VocalTake, "gain" | "pan" | "offsetMs" | "muted" | "trimStartMs" | "trimEndMs">;
@@ -29,7 +29,7 @@ export type VocalClipPlan = {
 
 export const MAX_VOCAL_TAKES = 6;
 export const MAX_VOCAL_DURATION_SECONDS = 180;
-export const MAX_TIMELINE_OFFSET_MS = 30000;
+export const MAX_TIMELINE_OFFSET_MS = 30000;\nexport const MAX_VOCAL_SEGMENTS = 24;\n\nexport function validateSegments(segments: VocalSegment[]): void {\n  if (!Array.isArray(segments) || segments.length < 1 || segments.length > MAX_VOCAL_SEGMENTS) throw new RangeError("Invalid segment count");\n  const ids = new Set<string>();\n  for (const segment of segments) {\n    if (!segment.id || ids.has(segment.id) || !Number.isInteger(segment.sourceStartMs) || segment.sourceStartMs < 0 ||\n      !Number.isInteger(segment.durationMs) || segment.durationMs < 40 ||\n      segment.sourceStartMs + segment.durationMs > MAX_VOCAL_DURATION_SECONDS * 1000 ||\n      !Number.isInteger(segment.timelineStartMs) || segment.timelineStartMs < 0 || segment.timelineStartMs > (MAX_VOCAL_DURATION_SECONDS + 30) * 1000) {\n      throw new RangeError("Invalid segment bounds");\n    }\n    ids.add(segment.id);\n  }\n}\n\nexport function splitSegment(segment: VocalSegment, atMs: number): [VocalSegment, VocalSegment] {\n  if (!Number.isInteger(atMs) || atMs < 40 || atMs > segment.durationMs - 40) throw new RangeError("Split must leave at least 40ms on either side");\n  return [\n    { ...segment, durationMs: atMs },\n    { ...segment, id: segment.id + "-split-" + atMs, sourceStartMs: segment.sourceStartMs + atMs, durationMs: segment.durationMs - atMs, timelineStartMs: segment.timelineStartMs + atMs },\n  ];\n}\n
 
 export function validateVocalTake(take: VocalTake): void {
   if (typeof take.id !== "string" || !take.id || !(take.blob instanceof Blob) || !take.blob.size) {
