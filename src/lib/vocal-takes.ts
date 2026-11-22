@@ -121,6 +121,27 @@ export function planVocalClip(
   };
 }
 
+/** Convert a non-destructive clip to a playable timeline range.
+ * A negative take offset only trims the portion crossing timeline zero,
+ * rather than incorrectly trimming every clip in that take.
+ */
+export function planVocalSegment(segment: VocalSegment, controls: VocalTakeSetting): VocalClipPlan | null {
+  const rawStartMs = segment.timelineStartMs + controls.offsetMs;
+  const skipMs = Math.max(0, -rawStartMs);
+  const playMs = segment.durationMs - skipMs;
+  if (controls.muted || controls.gain === 0 || playMs <= 20) return null;
+  const startSeconds = Math.max(0, rawStartMs) / 1000;
+  const playSeconds = playMs / 1000;
+  return {
+    startSeconds,
+    skipSeconds: (segment.sourceStartMs + skipMs) / 1000,
+    playSeconds,
+    endSeconds: startSeconds + playSeconds,
+    gain: controls.gain,
+    pan: controls.pan,
+  };
+}
+
 export function defaultVocalTake(blob: Blob, existingCount: number, id: string): VocalTake {
   if (existingCount < 0 || existingCount >= MAX_VOCAL_TAKES) {
     throw new RangeError("Maximum simultaneous vocal takes reached");
