@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitSegment, planVocalSegment, validateSegments, defaultVocalTake, validateVocalTake } from "../src/lib/vocal-takes.ts";
+import { splitSegment, initialVocalSegment, planVocalSegment, validateSegments, defaultVocalTake, validateVocalTake } from "../src/lib/vocal-takes.ts";
 
 test("split preserves source content and timeline continuity without editing original audio", () => {
   const original = { id: "clip", sourceStartMs: 500, durationMs: 2000, timelineStartMs: 1000 };
@@ -69,4 +69,31 @@ test("positive take offsets preserve source positions for split clips", () => {
   assert.equal(plan.startSeconds, 1.45);
   assert.equal(plan.skipSeconds, 0.8);
   assert.equal(plan.endSeconds, 1.95);
+});
+
+test("entering and leaving clip mode preserves the original offset and trim settings", () => {
+  const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+  take.offsetMs = -750;
+  take.trimStartMs = 250;
+  take.trimEndMs = 400;
+  const initial = initialVocalSegment(4000, take);
+  assert.deepEqual(initial, { id: "clip-1", sourceStartMs: 250, durationMs: 3350, timelineStartMs: 0 });
+  assert.equal(take.offsetMs, -750);
+  assert.equal(take.trimStartMs, 250);
+  assert.equal(take.trimEndMs, 400);
+  assert.equal(planVocalSegment(initial, take).skipSeconds, 1);
+  take.segments = [initial];
+  validateVocalTake(take);
+  take.segments = undefined;
+  assert.equal(take.offsetMs, -750);
+  assert.equal(take.trimStartMs, 250);
+});
+
+test("deleting the last segment makes a track silent without losing the source blob", () => {
+  const take = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+  take.segments = [];
+  validateVocalTake(take);
+  assert.equal(take.blob.size, 1);
+  assert.deepEqual(take.segments, []);
+  assert.throws(() => initialVocalSegment(79, take), RangeError);
 });

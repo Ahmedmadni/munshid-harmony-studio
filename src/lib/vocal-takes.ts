@@ -43,8 +43,22 @@ export const MAX_VOCAL_DURATION_SECONDS = 180;
 export const MAX_TIMELINE_OFFSET_MS = 30000;
 export const MAX_VOCAL_SEGMENTS = 24;
 
+/** Build an editable segment without mutating legacy trim/offset controls.
+ * Returning to the original track simply removes segments and restores its mix.
+ */
+export function initialVocalSegment(durationMs: number, controls: VocalTakeSetting): VocalSegment {
+  const start = controls.trimStartMs ?? 0;
+  const end = controls.trimEndMs ?? 0;
+  const usable = durationMs - start - end;
+  if (!Number.isInteger(durationMs) || durationMs > MAX_VOCAL_DURATION_SECONDS * 1000 ||
+      !validTrimMs(start) || !validTrimMs(end) || usable < 80) {
+    throw new RangeError("Recording too short for clip editing");
+  }
+  return { id: "clip-1", sourceStartMs: start, durationMs: usable, timelineStartMs: 0 };
+}
+
 export function validateSegments(segments: VocalSegment[]): void {
-  if (!Array.isArray(segments) || segments.length < 1 || segments.length > MAX_VOCAL_SEGMENTS) throw new RangeError("Invalid segment count");
+  if (!Array.isArray(segments) || segments.length > MAX_VOCAL_SEGMENTS) throw new RangeError("Invalid segment count");
   const ids = new Set<string>();
   for (const segment of segments) {
     if (!segment.id || ids.has(segment.id) || !Number.isInteger(segment.sourceStartMs) || segment.sourceStartMs < 0 ||
