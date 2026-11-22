@@ -183,7 +183,7 @@ export async function mixNasheedTakes(
   const ctx = new OfflineAudioContext(2, frames, sampleRate);
   // Count actual audible takes rather than split clips; splitting a take must
   // not silently lower the entire mix volume.
-  const audibleTakeCount = takes.filter((take) => !take.muted && take.gain > 0).length;
+  const audibleTakeCount = takes.filter((take) => !take.muted && take.gain > 0 && (take.segments === undefined || take.segments.length > 0)).length;
   const headroom = getMixHeadroom(audibleTakeCount, Boolean(backing && accompanimentGain > 0));
 
   for (const { audio, plan, fadeInSeconds, fadeOutSeconds } of active) {
