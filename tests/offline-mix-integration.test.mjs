@@ -213,3 +213,10 @@ test("three simultaneous loud voices export below PCM peak ceiling without flatt
     globalThis.OfflineAudioContext = previousOffline;
   }
 });
+
+test("backing alignment rejects out-of-range values before fetching or decoding", async () => {
+  const lead = defaultVocalTake(new Blob([new Uint8Array([1])]), 0, "lead");
+  for (const invalid of [2001, -2001, Infinity, NaN]) {
+    await assert.rejects(mixNasheedTakes([lead], undefined, 0.38, invalid), RangeError);
+  }
+});
