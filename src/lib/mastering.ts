@@ -1,3 +1,4 @@
+import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
 import { calculateBackingAlignment } from "./audio-alignment.ts";
 import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes.ts";
@@ -187,7 +188,9 @@ export async function mixNasheedTakes(
       src.stop(outputSeconds);
     }
   }
-  return encodeWav(await ctx.startRendering());
+  const rendered = await ctx.startRendering();
+  protectMixPeak(rendered);
+  return encodeWav(rendered);
 }
 
 /** Backwards-compatible single-voice mixing entry point. */
