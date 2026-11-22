@@ -177,10 +177,17 @@ export async function mixNasheedTakes(
   if (backing && backing.duration <= 0) throw new Error("المصاحبة فارغة");
 
   const outputSeconds = Math.max(...active.map(({ plan }) => plan.endSeconds));
+  // Limit offline stereo allocation on tablets (210s * 44100 * 2 channels).
+  if (!Number.isFinite(outputSeconds) || outputSeconds > 210) {
+    throw new RangeError("مدة التصدير تتجاوز الحد الأقصى 210 ثانية");
+  }
   const sampleRate = 44100;
   const frames = Math.max(1, Math.ceil(outputSeconds * sampleRate));
   const ctx = new OfflineAudioContext(2, frames, sampleRate);
-  const headroom = getMixHeadroom(active.length, Boolean(backing && accompanimentGain > 0));
+  // Count actual audible takes rather than split clips; splitting a take must
+  // not silently lower the entire mix volume.
+  const audibleTakeCount = takes.filter((take) => !take.muted && take.gain > 0).length;
+  const headroom = getMixHeadroom(audibleTakeCount, Boolean(backing && accompanimentGain > 0));
 
   for (const { audio, plan, fadeInSeconds, fadeOutSeconds } of active) {
     const src = ctx.createBufferSource();
