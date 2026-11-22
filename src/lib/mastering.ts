@@ -1,3 +1,4 @@
+import { encodeWav } from "./wav-encoder";
 import { calculateBackingAlignment } from "./audio-alignment";
 import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes";
 
@@ -81,39 +82,6 @@ async function compressAndEq(buffer: AudioBuffer): Promise<AudioBuffer> {
   out.connect(off.destination);
   src.start();
   return off.startRendering();
-}
-
-/** ترميز WAV 16-bit / encode a 16-bit PCM WAV */
-function encodeWav(buffer: AudioBuffer): Blob {
-  const channels = buffer.numberOfChannels;
-  const length = buffer.length * channels * 2;
-  const out = new DataView(new ArrayBuffer(44 + length));
-  const write = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) out.setUint8(offset + i, text.charCodeAt(i));
-  };
-  write(0, "RIFF");
-  out.setUint32(4, 36 + length, true);
-  write(8, "WAVEfmt ");
-  out.setUint32(16, 16, true);
-  out.setUint16(20, 1, true);
-  out.setUint16(22, channels, true);
-  out.setUint32(24, buffer.sampleRate, true);
-  out.setUint32(28, buffer.sampleRate * channels * 2, true);
-  out.setUint16(32, channels * 2, true);
-  out.setUint16(34, 16, true);
-  write(36, "data");
-  out.setUint32(40, length, true);
-
-  let offset = 44;
-  const data = Array.from({ length: channels }, (_, c) => buffer.getChannelData(c));
-  for (let i = 0; i < buffer.length; i++) {
-    for (let c = 0; c < channels; c++) {
-      const s = Math.max(-1, Math.min(1, data[c]![i]!));
-      out.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      offset += 2;
-    }
-  }
-  return new Blob([out.buffer], { type: "audio/wav" });
 }
 
 /**
