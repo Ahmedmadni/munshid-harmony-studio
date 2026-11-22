@@ -41,8 +41,8 @@ export function SegmentEditor({ take, durationMs, disabled, onChange }: Props) {
     const point = Math.max(40, Math.min(segment.durationMs - 40, splitPositions[segment.id] ?? Math.floor(segment.durationMs / 2)));
     const [left, right] = splitSegment(segment, point);
     const next = [...segments];
-    right.id = `${segment.id}-split-${point}-${segments.length}`;
-    // Avoid collisions when a restored project already contains this split id.\n    right.id = `${right.id}-${Math.max(0, ...segments.map(s => Number(s.id.split("-").at(-1)) || 0)) + 1}`;\n    next.splice(index, 1, left, right);
+    right.id = `clip-${crypto.randomUUID()}`;
+    next.splice(index, 1, left, right);
     onChange({ segments: next });
   };
 
