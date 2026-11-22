@@ -187,3 +187,29 @@ test("muted chorus and fully muted project are handled without phantom audio", a
     globalThis.OfflineAudioContext = previousOffline;
   }
 });
+
+test("three simultaneous loud voices export below PCM peak ceiling without flattening the chorus", async () => {
+  const previousAudio = globalThis.AudioContext;
+  const previousOffline = globalThis.OfflineAudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.OfflineAudioContext = FakeOfflineAudioContext;
+  try {
+    const takes = Array.from({ length: 3 }, (_, i) => {
+      const take = defaultVocalTake(new Blob([new Uint8Array([i + 1])]), i, String(i));
+      take.gain = 1.5;
+      take.pan = 0;
+      return take;
+    });
+    const wav = await mixNasheedTakes(takes);
+    const samples = await pcm(wav);
+    assert.equal(FakeOfflineAudioContext.last.sources.length, 3);
+    assert.ok(peak(samples, 0.02, 0.06) > 0.9, "loud chorus should remain present");
+    assert.ok(peak(samples, 0.02, 0.06) <= 0.9801, "peak must stay below the mix ceiling");
+    assert.ok(samples[0] === 0, "faded-in chorus starts silent");
+    assert.ok(samples[Math.round(0.004 * 44100)] > 0.2, "fade-in retains a rising envelope");
+    assert.ok(samples[Math.round(0.099 * 44100)] < samples[Math.round(0.05 * 44100)], "fade-out is retained");
+  } finally {
+    globalThis.AudioContext = previousAudio;
+    globalThis.OfflineAudioContext = previousOffline;
+  }
+});
