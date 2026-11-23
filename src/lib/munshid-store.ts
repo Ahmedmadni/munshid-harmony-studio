@@ -106,7 +106,7 @@ type State = {
 
 export const useMunshid = create<State>((set) => ({
   status: "idle",
-  step: 0,
+  step: 2,
   sourceName: null,
   analysis: null,
   generation: null,
