@@ -1,4 +1,5 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
+import { applyVocalNoiseGate, validateVocalGateThreshold } from "./vocal-noise-gate.ts";
 import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
 import { calculateBackingAlignment } from "./audio-alignment.ts";
@@ -100,6 +101,7 @@ export async function mixNasheedTakes(
   accompanimentUrl?: string,
   accompanimentGain = 0.38,
   backingOffsetMs = 0,
+  vocalGateThresholdDb?: number,
 ): Promise<Blob> {
   if (takes.length < 1 || takes.length > MAX_VOCAL_TAKES) {
     throw new RangeError("عدد المسارات الصوتية يجب أن يكون بين 1 و6");
@@ -111,10 +113,17 @@ export async function mixNasheedTakes(
     throw new RangeError("Backing offset must be within ±2000 ms");
   }
   for (const take of takes) validateVocalTake(take);
+  if (vocalGateThresholdDb !== undefined) validateVocalGateThreshold(vocalGateThresholdDb);
 
   // Decode sequentially: some mobile browsers limit concurrently open AudioContexts.
   const decoded: AudioBuffer[] = [];
-  for (const take of takes) decoded.push(await decode(take.blob));
+  for (const take of takes) {
+    const audio = await decode(take.blob);
+    if (vocalGateThresholdDb !== undefined && !take.muted && take.gain > 0) {
+      applyVocalNoiseGate(audio, vocalGateThresholdDb);
+    }
+    decoded.push(audio);
+  }
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
     if (take.muted || take.gain === 0) return [];
