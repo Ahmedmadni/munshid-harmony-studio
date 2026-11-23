@@ -69,7 +69,7 @@ export async function renderVocalEffects(source: AudioBuffer, fx: Effects): Prom
     const gain = 0.98 / peak;
     for (let channel = 0; channel < output.numberOfChannels; channel++) {
       const data = output.getChannelData(channel);
-      for (let i = 0; i < data.length; i++) data[i] *= gain;
+      for (let i = 0; i < data.length; i++) data[i] = data[i]! * gain;
     }
   }
   return output;
