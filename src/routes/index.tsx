@@ -58,8 +58,8 @@ function Home() {
     <div
       className={
         tahajjud
-          ? "bg-arabesque min-h-screen bg-background transition-all duration-500 brightness-75 contrast-[1.05]"
-          : "bg-arabesque min-h-screen bg-background transition-all duration-500"
+          ? "min-h-screen bg-background transition-all duration-500 brightness-75 contrast-[1.05]"
+          : "min-h-screen bg-background transition-all duration-500"
       }
     >
       <StatusBar />
@@ -68,7 +68,7 @@ function Home() {
           <p className="text-xs font-medium tracking-[0.3em] text-primary/80">
             ✦ مقام · إيقاع · صوت ✦
           </p>
-          <h2 className="text-gold-gradient mx-auto mt-3 max-w-2xl font-display text-3xl leading-snug sm:text-4xl">
+          <h2 className="mx-auto mt-3 max-w-2xl font-display text-3xl leading-snug sm:text-4xl">
             سجّل إنشادك وحسّن صوتك
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">

@@ -16,6 +16,8 @@ export type VocalTake = {
   name: string;
   role: "lead" | "chorus";
   blob: Blob;
+  /** Live microphone effects were applied to the captured media. */
+  fxAppliedOnCapture?: boolean;
   gain: number; // 0..1.5
   pan: number; // -1 (left)..1 (right)
   offsetMs: number; // -30000..30000, positive delays the track

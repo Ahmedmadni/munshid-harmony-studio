@@ -67,6 +67,7 @@ export function RecordingStudio() {
   const [importing, setImporting] = useState(false);
   const [level, setLevel] = useState(0);
   const [mastering, setMastering] = useState(false);
+  const [offlineFxEnabled, setOfflineFxEnabled] = useState(true);
   const [masterPreset, setMasterPreset] = useState<VocalMasterPreset>("clear");
   const [saved, setSaved] = useState<SavedRecording[]>([]);
   const [lastDuration, setLastDuration] = useState(0);
@@ -99,7 +100,7 @@ export function RecordingStudio() {
       mixedUrlRef.current = null;
       setMixedPreviewUrl(null);
     }
-  }, [backingLevel, backingOffsetMs, vocalTakes, generation?.audioUrl, masterPreset]);
+  }, [backingLevel, backingOffsetMs, vocalTakes, generation?.audioUrl, masterPreset, effects, offlineFxEnabled]);
 
   useEffect(() => () => {
     if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
@@ -151,7 +152,7 @@ export function RecordingStudio() {
       toast.error("وصلت إلى الحد الأقصى للمسارات (6).");
       return;
     }
-    if (!file.type.startsWith("audio/")) {
+    if (file.type && !file.type.startsWith("audio/")) {
       toast.error("اختر ملفًا صوتيًا مدعومًا.");
       return;
     }
@@ -249,6 +250,7 @@ export function RecordingStudio() {
     try {
       const blob = await chain.stop();
       const take = defaultVocalTake(blob, vocalTakes.length, crypto.randomUUID());
+      take.fxAppliedOnCapture = true;
       setVocalTakes([...vocalTakes, take]);
       setVocalBlob(blob);
       const durationSeconds = Math.max(0, (performance.now() - startedAt.current) / 1000);
@@ -280,6 +282,7 @@ export function RecordingStudio() {
         generation?.audioUrl || undefined,
         backingLevel / 100,
         backingOffsetMs,
+        offlineFxEnabled ? effects : undefined,
       );
       return await applyMastering(input, masterPreset);
     } catch {
@@ -448,6 +451,13 @@ export function RecordingStudio() {
           </label>
         </div>
 
+        <div className="rounded-xl border border-border bg-card p-4">
+          <label className="flex items-center justify-between gap-4 text-sm font-medium">
+            معالجة المقاطع المستوردة عند المزج
+            <Switch checked={offlineFxEnabled} onCheckedChange={setOfflineFxEnabled} aria-label="معالجة المقاطع المستوردة" />
+          </label>
+          <p className="mt-2 text-xs text-muted-foreground">تبقى الملفات الأصلية محفوظة دون تغيير. التسجيلات المعالجة أثناء الالتقاط لا تُعالج مرتين.</p>
+        </div>
         <LyricsPrompter
           seconds={recording ? elapsedSeconds : rehearsalSeconds}
           recording={recording}

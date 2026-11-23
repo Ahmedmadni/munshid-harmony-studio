@@ -1,4 +1,6 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
+import { renderVocalEffects } from "./vocal-offline-fx.ts";
+import type { Effects } from "./munshid-store";
 import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
 import { calculateBackingAlignment } from "./audio-alignment.ts";
@@ -100,6 +102,7 @@ export async function mixNasheedTakes(
   accompanimentUrl?: string,
   accompanimentGain = 0.38,
   backingOffsetMs = 0,
+  vocalEffects?: Effects,
 ): Promise<Blob> {
   if (takes.length < 1 || takes.length > MAX_VOCAL_TAKES) {
     throw new RangeError("عدد المسارات الصوتية يجب أن يكون بين 1 و6");
@@ -114,7 +117,10 @@ export async function mixNasheedTakes(
 
   // Decode sequentially: some mobile browsers limit concurrently open AudioContexts.
   const decoded: AudioBuffer[] = [];
-  for (const take of takes) decoded.push(await decode(take.blob));
+  for (const take of takes) {
+    const raw = await decode(take.blob);
+    decoded.push(vocalEffects && !take.fxAppliedOnCapture ? await renderVocalEffects(raw, vocalEffects) : raw);
+  }
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
     if (take.muted || take.gain === 0) return [];
