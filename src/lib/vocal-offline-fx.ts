@@ -1,14 +1,26 @@
 import type { Effects } from "./munshid-store";
 
-/** Offline vocal processing; never mutates the source recording or its timeline length. */
-export async function renderVocalEffects(source: AudioBuffer, fx: Effects): Promise<AudioBuffer> {
+/** Offline vocal processing; never mutates the source recording. */
+export async function renderVocalEffects(
+  source: AudioBuffer,
+  fx: Effects,
+  window?: { startSeconds: number; durationSeconds: number },
+): Promise<AudioBuffer> {
   if (!Number.isFinite(source.duration) || source.duration <= 0 || source.duration > 180) {
     throw new RangeError("Invalid vocal duration");
   }
   const clamp = (value: number, min: number, max: number) =>
     Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
+  if (window && (
+    !Number.isFinite(window.startSeconds) || window.startSeconds < 0 ||
+    !Number.isFinite(window.durationSeconds) || window.durationSeconds <= 0 ||
+    window.startSeconds + window.durationSeconds > source.duration + 1 / source.sampleRate
+  )) {
+    throw new RangeError("Invalid bounded FX source window");
+  }
   const rate = source.sampleRate;
-  const ctx = new OfflineAudioContext(Math.min(2, source.numberOfChannels), source.length, rate);
+  const frames = window ? Math.ceil(window.durationSeconds * rate) : source.length;
+  const ctx = new OfflineAudioContext(Math.min(2, source.numberOfChannels), frames, rate);
   const src = ctx.createBufferSource();
   src.buffer = source;
   const high = ctx.createBiquadFilter();
@@ -58,7 +70,10 @@ export async function renderVocalEffects(source: AudioBuffer, fx: Effects): Prom
     comp.connect(convolver).connect(wet).connect(bus);
   }
   bus.connect(ctx.destination);
-  src.start();
+  // Processing only the requested source window limits the OfflineAudioContext
+  // PCM allocation. Delay/reverb tails beyond the preview are intentionally cut.
+  if (window) src.start(0, window.startSeconds, window.durationSeconds);
+  else src.start();
   const output = await ctx.startRendering();
   let peak = 0;
   for (let channel = 0; channel < output.numberOfChannels; channel++) {
