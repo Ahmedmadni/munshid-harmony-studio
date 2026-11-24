@@ -1,8 +1,8 @@
 /**
  * Little-endian 16-bit PCM WAV, emitted in bounded chunks.
  * AudioBuffer already stores full rendered PCM. Avoid allocating another
- * giant contiguous WAV ArrayBuffer on mobile: only one small encode chunk
- * is live at a time, then Blob assembles the immutable output.
+ * giant contiguous WAV ArrayBuffer on mobile: write bounded parts and
+ * let Blob assemble the output. Total output bytes must still be retained.
  *
  * The bytes remain identical to the old monolithic encoder.
  */
