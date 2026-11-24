@@ -1,6 +1,6 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
 import { renderVocalEffects } from "./vocal-offline-fx.ts";
-import { inspectPcm16Wav, readPcm16WavWindow } from "./pcm16-wav-preview.ts";
+import { inspectPcmWav, readPcmWavWindow } from "./pcm16-wav-preview.ts";
 import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview, planPreviewFxWindow } from "./vocal-render-plan.ts";
 import type { Effects } from "./munshid-store";
 import { protectMixPeak } from "./mix-peak.ts";
@@ -135,7 +135,7 @@ export async function mixNasheedTakes(
     const take = takes[takeIndex]!;
     // PCM16 WAV previews can use direct sample windows rather than decoding
     // the complete input. MP3/M4A/WebM and full exports use browser decoding.
-    const pcmInfo = previewCutoff === undefined ? null : await inspectPcm16Wav(take.blob);
+    const pcmInfo = previewCutoff === undefined ? null : await inspectPcmWav(take.blob);
     const raw = pcmInfo ? null : await decode(take.blob);
     const sourceDuration = pcmInfo ? pcmInfo.duration : raw!.duration;
     const enabled = take.offlineFxEnabled ?? !take.fxAppliedOnCapture;
@@ -187,7 +187,7 @@ export async function mixNasheedTakes(
           startSeconds: plan.skipSeconds,
           durationSeconds: plan.playSeconds,
         };
-        const sliced = await readPcm16WavWindow(
+        const sliced = await readPcmWavWindow(
           take.blob, pcmInfo, window.startSeconds, window.durationSeconds,
         );
         const processed = tailored ? await renderVocalEffects(sliced.audio, tailored) : sliced.audio;
