@@ -119,7 +119,17 @@ export async function mixNasheedTakes(
   const decoded: AudioBuffer[] = [];
   for (const take of takes) {
     const raw = await decode(take.blob);
-    decoded.push(vocalEffects && !take.fxAppliedOnCapture ? await renderVocalEffects(raw, vocalEffects) : raw);
+    const enabled = take.offlineFxEnabled ?? !take.fxAppliedOnCapture;
+    if (vocalEffects && enabled) {
+      const tailored: Effects = {
+        ...vocalEffects,
+        reverb: take.reverbLevel ?? vocalEffects.reverb,
+        compression: take.compressionLevel ?? vocalEffects.compression,
+      };
+      decoded.push(await renderVocalEffects(raw, tailored));
+    } else {
+      decoded.push(raw);
+    }
   }
   const active = decoded.flatMap((audio, index) => {
     const take = takes[index]!;
