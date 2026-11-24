@@ -1,5 +1,6 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
 import { renderVocalEffects } from "./vocal-offline-fx.ts";
+import { inspectPcm16Wav, readPcm16WavWindow } from "./pcm16-wav-preview.ts";
 import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview, planPreviewFxWindow } from "./vocal-render-plan.ts";
 import type { Effects } from "./munshid-store";
 import { protectMixPeak } from "./mix-peak.ts";
@@ -132,7 +133,11 @@ export async function mixNasheedTakes(
   // windows that are actually audible, even when source clips start near 180s.
   for (const takeIndex of renderableIndices) {
     const take = takes[takeIndex]!;
-    const raw = await decode(take.blob);
+    // PCM16 WAV previews can use direct sample windows rather than decoding
+    // the complete input. MP3/M4A/WebM and full exports use browser decoding.
+    const pcmInfo = previewCutoff === undefined ? null : await inspectPcm16Wav(take.blob);
+    const raw = pcmInfo ? null : await decode(take.blob);
+    const sourceDuration = pcmInfo ? pcmInfo.duration : raw!.duration;
     const enabled = take.offlineFxEnabled ?? !take.fxAppliedOnCapture;
     const tailored: Effects | undefined = vocalEffects && enabled
       ? {
@@ -143,11 +148,11 @@ export async function mixNasheedTakes(
       : undefined;
     // Full exports keep the original whole-track signal-processing behavior.
     const audio = tailored && previewCutoff === undefined
-      ? await renderVocalEffects(raw, tailored)
+      ? await renderVocalEffects(raw!, tailored)
       : raw;
     const candidates: Omit<ActiveClip, "audio" | "takeIndex">[] = [];
     if (!take.segments) {
-      const plan = planVocalClip(audio.duration, take);
+      const plan = planVocalClip(sourceDuration, take);
       if (plan) candidates.push({
         plan,
         fadeInSeconds: Math.min(0.008, plan.playSeconds / 3),
@@ -155,7 +160,7 @@ export async function mixNasheedTakes(
       });
     } else {
       for (const segment of take.segments) {
-        if (segment.sourceStartMs + segment.durationMs > Math.round(raw.duration * 1000) + 1) {
+        if (segment.sourceStartMs + segment.durationMs > Math.round(sourceDuration * 1000) + 1) {
           throw new RangeError("Segment exceeds decoded recording duration");
         }
         const plan = planVocalSegment(segment, take);
@@ -175,9 +180,27 @@ export async function mixNasheedTakes(
       if (!plan) continue;
       const fadeInSeconds = Math.min(clip.fadeInSeconds, plan.playSeconds / 3);
       const fadeOutSeconds = Math.min(clip.fadeOutSeconds, plan.playSeconds / 3);
-      if (tailored && previewCutoff !== undefined) {
+      if (pcmInfo && previewCutoff !== undefined) {
+        // The compressed fallback still decodes the source; supported PCM16
+        // WAV only reads requested sample bytes directly from the Blob.
+        const window = tailored ? planPreviewFxWindow(plan) : {
+          startSeconds: plan.skipSeconds,
+          durationSeconds: plan.playSeconds,
+        };
+        const sliced = await readPcm16WavWindow(
+          take.blob, pcmInfo, window.startSeconds, window.durationSeconds,
+        );
+        const processed = tailored ? await renderVocalEffects(sliced.audio, tailored) : sliced.audio;
+        active.push({
+          audio: processed,
+          takeIndex,
+          plan: { ...plan, skipSeconds: plan.skipSeconds - sliced.actualStartSeconds },
+          fadeInSeconds,
+          fadeOutSeconds,
+        });
+      } else if (tailored && previewCutoff !== undefined) {
         const window = planPreviewFxWindow(plan);
-        const shortAudio = await renderVocalEffects(raw, tailored, {
+        const shortAudio = await renderVocalEffects(raw!, tailored, {
           startSeconds: window.startSeconds,
           durationSeconds: window.durationSeconds,
         });
@@ -189,7 +212,7 @@ export async function mixNasheedTakes(
           fadeOutSeconds,
         });
       } else {
-        active.push({ audio, takeIndex, plan, fadeInSeconds, fadeOutSeconds });
+        active.push({ audio: audio!, takeIndex, plan, fadeInSeconds, fadeOutSeconds });
       }
     }
   }
