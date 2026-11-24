@@ -1,11 +1,11 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
 import { renderVocalEffects } from "./vocal-offline-fx.ts";
-import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview } from "./vocal-render-plan.ts";
+import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview, planPreviewFxWindow } from "./vocal-render-plan.ts";
 import type { Effects } from "./munshid-store";
 import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
 import { calculateBackingAlignment } from "./audio-alignment.ts";
-import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "./vocal-takes.ts";
+import { getMixHeadroom, planVocalClip, planVocalSegment, validateVocalTake, MAX_VOCAL_TAKES, type VocalTake, type VocalClipPlan } from "./vocal-takes.ts";
 
 /**
  * معالجة ما بعد الإنتاج / Post-production mastering.
@@ -117,61 +117,82 @@ export async function mixNasheedTakes(
   }
   for (const take of takes) validateVocalTake(take);
   const previewCutoff = clampMixPreviewSeconds(previewSeconds);
-  const renderableIndices = getRenderableTakeIndices(takes);
+  const renderableIndices = getRenderableTakeIndices(takes, previewCutoff);
   if (!renderableIndices.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
 
-  // Save PCM/FX allocations by omitting silent tracks before decoding.
-  const decoded: { audio: AudioBuffer; takeIndex: number }[] = [];
+  type ActiveClip = {
+    audio: AudioBuffer;
+    takeIndex: number;
+    plan: VocalClipPlan;
+    fadeInSeconds: number;
+    fadeOutSeconds: number;
+  };
+  const active: ActiveClip[] = [];
+  // Decode one source at a time. During a short preview only render the FX
+  // windows that are actually audible, even when source clips start near 180s.
   for (const takeIndex of renderableIndices) {
     const take = takes[takeIndex]!;
     const raw = await decode(take.blob);
     const enabled = take.offlineFxEnabled ?? !take.fxAppliedOnCapture;
-    if (vocalEffects && enabled) {
-      const tailored: Effects = {
+    const tailored: Effects | undefined = vocalEffects && enabled
+      ? {
         ...vocalEffects,
         reverb: take.reverbLevel ?? vocalEffects.reverb,
         compression: take.compressionLevel ?? vocalEffects.compression,
-      };
-      decoded.push({ audio: await renderVocalEffects(raw, tailored), takeIndex });
-    } else {
-      decoded.push({ audio: raw, takeIndex });
-    }
-  }
-  const candidates = decoded.flatMap(({ audio, takeIndex }) => {
-    const take = takes[takeIndex]!;
-    if (take.muted || take.gain === 0) return [];
+      }
+      : undefined;
+    // Full exports keep the original whole-track signal-processing behavior.
+    const audio = tailored && previewCutoff === undefined
+      ? await renderVocalEffects(raw, tailored)
+      : raw;
+    const candidates: Omit<ActiveClip, "audio" | "takeIndex">[] = [];
     if (!take.segments) {
       const plan = planVocalClip(audio.duration, take);
-      return plan ? [{ audio, takeIndex, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
-    }
-    return take.segments.flatMap((segment) => {
-      if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
-        throw new RangeError("Segment exceeds decoded recording duration");
-      }
-      const plan = planVocalSegment(segment, take);
-      if (!plan) return [];
-      const playedStartMs = Math.round(plan.skipSeconds * 1000) - segment.sourceStartMs;
-      const remainingFadeIn = Math.max(0, (segment.fadeInMs ?? 8) - playedStartMs);
-      return [{
-        audio,
-        takeIndex,
+      if (plan) candidates.push({
         plan,
-        fadeInSeconds: Math.min(remainingFadeIn / 1000, plan.playSeconds / 2),
-        fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, plan.playSeconds / 2),
-      }];
-    });
-  });
-  // Previews are shorter than exports; all timing and source data remain intact.
-  const active = previewCutoff === undefined ? candidates : candidates.flatMap((clip) => {
-    const plan = limitPlanToPreview(clip.plan, previewCutoff);
-    if (!plan) return [];
-    return [{
-      ...clip,
-      plan,
-      fadeInSeconds: Math.min(clip.fadeInSeconds, plan.playSeconds / 3),
-      fadeOutSeconds: Math.min(clip.fadeOutSeconds, plan.playSeconds / 3),
-    }];
-  });
+        fadeInSeconds: Math.min(0.008, plan.playSeconds / 3),
+        fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3),
+      });
+    } else {
+      for (const segment of take.segments) {
+        if (segment.sourceStartMs + segment.durationMs > Math.round(raw.duration * 1000) + 1) {
+          throw new RangeError("Segment exceeds decoded recording duration");
+        }
+        const plan = planVocalSegment(segment, take);
+        if (!plan) continue;
+        const playedStartMs = Math.round(plan.skipSeconds * 1000) - segment.sourceStartMs;
+        const remainingFadeIn = Math.max(0, (segment.fadeInMs ?? 8) - playedStartMs);
+        candidates.push({
+          plan,
+          fadeInSeconds: Math.min(remainingFadeIn / 1000, plan.playSeconds / 2),
+          fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, plan.playSeconds / 2),
+        });
+      }
+    }
+    for (const clip of candidates) {
+      const plan = previewCutoff === undefined
+        ? clip.plan : limitPlanToPreview(clip.plan, previewCutoff);
+      if (!plan) continue;
+      const fadeInSeconds = Math.min(clip.fadeInSeconds, plan.playSeconds / 3);
+      const fadeOutSeconds = Math.min(clip.fadeOutSeconds, plan.playSeconds / 3);
+      if (tailored && previewCutoff !== undefined) {
+        const window = planPreviewFxWindow(plan);
+        const shortAudio = await renderVocalEffects(raw, tailored, {
+          startSeconds: window.startSeconds,
+          durationSeconds: window.durationSeconds,
+        });
+        active.push({
+          audio: shortAudio,
+          takeIndex,
+          plan: { ...plan, skipSeconds: window.skipSeconds },
+          fadeInSeconds,
+          fadeOutSeconds,
+        });
+      } else {
+        active.push({ audio, takeIndex, plan, fadeInSeconds, fadeOutSeconds });
+      }
+    }
+  }
   if (!active.length) throw new Error("لا يوجد صوت مسموع ضمن نطاق المعاينة");
 
   const backingResponse = accompanimentUrl && accompanimentGain > 0 ? await fetch(accompanimentUrl) : null;
