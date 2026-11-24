@@ -1,5 +1,6 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
 import { renderVocalEffects } from "./vocal-offline-fx.ts";
+import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview } from "./vocal-render-plan.ts";
 import type { Effects } from "./munshid-store";
 import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
@@ -103,6 +104,7 @@ export async function mixNasheedTakes(
   accompanimentGain = 0.38,
   backingOffsetMs = 0,
   vocalEffects?: Effects,
+  previewSeconds?: number,
 ): Promise<Blob> {
   if (takes.length < 1 || takes.length > MAX_VOCAL_TAKES) {
     throw new RangeError("عدد المسارات الصوتية يجب أن يكون بين 1 و6");
@@ -114,10 +116,14 @@ export async function mixNasheedTakes(
     throw new RangeError("Backing offset must be within ±2000 ms");
   }
   for (const take of takes) validateVocalTake(take);
+  const previewCutoff = clampMixPreviewSeconds(previewSeconds);
+  const renderableIndices = getRenderableTakeIndices(takes);
+  if (!renderableIndices.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
 
-  // Decode sequentially: some mobile browsers limit concurrently open AudioContexts.
-  const decoded: AudioBuffer[] = [];
-  for (const take of takes) {
+  // Save PCM/FX allocations by omitting silent tracks before decoding.
+  const decoded: { audio: AudioBuffer; takeIndex: number }[] = [];
+  for (const takeIndex of renderableIndices) {
+    const take = takes[takeIndex]!;
     const raw = await decode(take.blob);
     const enabled = take.offlineFxEnabled ?? !take.fxAppliedOnCapture;
     if (vocalEffects && enabled) {
@@ -126,17 +132,17 @@ export async function mixNasheedTakes(
         reverb: take.reverbLevel ?? vocalEffects.reverb,
         compression: take.compressionLevel ?? vocalEffects.compression,
       };
-      decoded.push(await renderVocalEffects(raw, tailored));
+      decoded.push({ audio: await renderVocalEffects(raw, tailored), takeIndex });
     } else {
-      decoded.push(raw);
+      decoded.push({ audio: raw, takeIndex });
     }
   }
-  const active = decoded.flatMap((audio, index) => {
-    const take = takes[index]!;
+  const candidates = decoded.flatMap(({ audio, takeIndex }) => {
+    const take = takes[takeIndex]!;
     if (take.muted || take.gain === 0) return [];
     if (!take.segments) {
       const plan = planVocalClip(audio.duration, take);
-      return plan ? [{ audio, takeIndex: index, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
+      return plan ? [{ audio, takeIndex, plan, fadeInSeconds: Math.min(0.008, plan.playSeconds / 3), fadeOutSeconds: Math.min(0.008, plan.playSeconds / 3) }] : [];
     }
     return take.segments.flatMap((segment) => {
       if (segment.sourceStartMs + segment.durationMs > Math.round(audio.duration * 1000) + 1) {
@@ -148,14 +154,25 @@ export async function mixNasheedTakes(
       const remainingFadeIn = Math.max(0, (segment.fadeInMs ?? 8) - playedStartMs);
       return [{
         audio,
-        takeIndex: index,
+        takeIndex,
         plan,
         fadeInSeconds: Math.min(remainingFadeIn / 1000, plan.playSeconds / 2),
         fadeOutSeconds: Math.min((segment.fadeOutMs ?? 8) / 1000, plan.playSeconds / 2),
       }];
     });
   });
-  if (!active.length) throw new Error("لا يوجد مسار صوتي مسموع لتصديره");
+  // Previews are shorter than exports; all timing and source data remain intact.
+  const active = previewCutoff === undefined ? candidates : candidates.flatMap((clip) => {
+    const plan = limitPlanToPreview(clip.plan, previewCutoff);
+    if (!plan) return [];
+    return [{
+      ...clip,
+      plan,
+      fadeInSeconds: Math.min(clip.fadeInSeconds, plan.playSeconds / 3),
+      fadeOutSeconds: Math.min(clip.fadeOutSeconds, plan.playSeconds / 3),
+    }];
+  });
+  if (!active.length) throw new Error("لا يوجد صوت مسموع ضمن نطاق المعاينة");
 
   const backingResponse = accompanimentUrl && accompanimentGain > 0 ? await fetch(accompanimentUrl) : null;
   if (backingResponse && !backingResponse.ok) {
