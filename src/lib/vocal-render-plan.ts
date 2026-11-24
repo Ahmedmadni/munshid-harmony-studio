@@ -1,4 +1,4 @@
-import { planVocalSegment, type VocalTake } from "./vocal-takes.ts";
+import { planVocalSegment, type VocalClipPlan, type VocalTake } from "./vocal-takes.ts";
 
 /**
  * Skip source decoding and offline FX for tracks that contribute no samples.
@@ -22,4 +22,14 @@ export function clampMixPreviewSeconds(seconds: number | undefined): number | un
     throw new RangeError("Audio preview must be between 5 and 45 seconds");
   }
   return seconds;
+}
+
+/** Restrict the rendered audio window while retaining the original source offset. */
+export function limitPlanToPreview(plan: VocalClipPlan, previewEndSeconds: number): VocalClipPlan | null {
+  if (!Number.isFinite(previewEndSeconds) || previewEndSeconds <= 0) {
+    throw new RangeError("Invalid preview end time");
+  }
+  const playSeconds = Math.min(plan.playSeconds, previewEndSeconds - plan.startSeconds);
+  if (playSeconds <= 0.02) return null;
+  return { ...plan, playSeconds, endSeconds: plan.startSeconds + playSeconds };
 }
