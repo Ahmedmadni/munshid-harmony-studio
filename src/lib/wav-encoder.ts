@@ -1,8 +1,16 @@
-/** Encode a rendered WebAudio buffer to little-endian PCM WAV.
- * This module has no browser AudioContext dependency and is regression-tested
- * against exact RIFF headers and sample values.
+/**
+ * Little-endian 16-bit PCM WAV, emitted in bounded chunks.
+ * AudioBuffer already stores full rendered PCM. Avoid allocating another
+ * giant contiguous WAV ArrayBuffer on mobile: write bounded parts and
+ * let Blob assemble the output. Total output bytes must still be retained.
+ *
+ * The bytes remain identical to the old monolithic encoder.
  */
-export function encodeWav(buffer: Pick<AudioBuffer, "numberOfChannels" | "length" | "sampleRate" | "getChannelData">): Blob {
+export const WAV_ENCODE_CHUNK_FRAMES = 16384;
+
+export function encodeWav(
+  buffer: Pick<AudioBuffer, "numberOfChannels" | "length" | "sampleRate" | "getChannelData">,
+): Blob {
   const channels = buffer.numberOfChannels;
   const frames = buffer.length;
   const sampleRate = buffer.sampleRate;
@@ -15,9 +23,17 @@ export function encodeWav(buffer: Pick<AudioBuffer, "numberOfChannels" | "length
   if (!Number.isSafeInteger(byteLength) || byteLength > 0xFFFFFFFF - 36) {
     throw new RangeError("WAV output exceeds RIFF size limits");
   }
-  const out = new DataView(new ArrayBuffer(44 + byteLength));
+  const samples = Array.from({ length: channels }, (_, c) => buffer.getChannelData(c));
+  if (samples.some(channel => channel.length !== frames)) {
+    throw new RangeError("Invalid PCM channel length");
+  }
+
+  const header = new ArrayBuffer(44);
+  const out = new DataView(header);
   const write = (offset: number, value: string) => {
-    for (let i = 0; i < value.length; i++) out.setUint8(offset + i, value.charCodeAt(i));
+    for (let i = 0; i < value.length; i++) {
+      out.setUint8(offset + i, value.charCodeAt(i));
+    }
   };
   write(0, "RIFF");
   out.setUint32(4, 36 + byteLength, true);
@@ -32,16 +48,26 @@ export function encodeWav(buffer: Pick<AudioBuffer, "numberOfChannels" | "length
   out.setUint16(34, 16, true);
   write(36, "data");
   out.setUint32(40, byteLength, true);
-  const data = Array.from({ length: channels }, (_, c) => buffer.getChannelData(c));
-  if (data.some(channel => channel.length !== frames)) throw new RangeError("Invalid PCM channel length");
-  let offset = 44;
-  for (let i = 0; i < frames; i++) {
-    for (let c = 0; c < channels; c++) {
-      const sample = data[c]![i]!;
-      const safe = Number.isFinite(sample) ? Math.max(-1, Math.min(1, sample)) : 0;
-      out.setInt16(offset, Math.round(safe < 0 ? safe * 32768 : safe * 32767), true);
-      offset += 2;
+
+  const parts: BlobPart[] = [header];
+  for (let firstFrame = 0; firstFrame < frames; firstFrame += WAV_ENCODE_CHUNK_FRAMES) {
+    const count = Math.min(WAV_ENCODE_CHUNK_FRAMES, frames - firstFrame);
+    const chunk = new ArrayBuffer(count * channels * 2);
+    const pcm = new DataView(chunk);
+    let byteOffset = 0;
+    for (let frame = firstFrame; frame < firstFrame + count; frame++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const sample = samples[channel]![frame]!;
+        const safe = Number.isFinite(sample) ? Math.max(-1, Math.min(1, sample)) : 0;
+        pcm.setInt16(
+          byteOffset,
+          Math.round(safe < 0 ? safe * 32768 : safe * 32767),
+          true,
+        );
+        byteOffset += 2;
+      }
     }
+    parts.push(chunk);
   }
-  return new Blob([out.buffer], { type: "audio/wav" });
+  return new Blob(parts, { type: "audio/wav" });
 }
