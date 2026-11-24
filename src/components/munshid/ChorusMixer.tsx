@@ -122,7 +122,7 @@ function TakeRow({ take, index, disabled, effects, solo, soloUrl, soloBusy, onSo
         <div className="space-y-2 rounded-lg border border-foreground/20 bg-secondary p-3">
           <p className="text-xs text-muted-foreground">استماع منفرد للمراجعة فقط؛ لا يتغير المزج النهائي أو وضع كتم المسار.</p>
           {soloBusy && <p role="status" className="text-sm">جارٍ تجهيز الاستماع المنفرد...</p>}
-          {soloUrl && <audio controls autoPlay={false} preload="metadata" className="w-full" src={soloUrl} aria-label={`استماع منفرد ${take.name}`} />}
+          {soloUrl && <audio controls preload="metadata" className="w-full" src={soloUrl} aria-label={`استماع منفرد ${take.name}`} />}
         </div>
       )}
       <div className="space-y-3">
@@ -216,6 +216,7 @@ export function ChorusMixer({ takes, effects, disabled, guideReady, onPrepareGui
     if (soloBlobRef.current) URL.revokeObjectURL(soloBlobRef.current);
     soloBlobRef.current = "";
     setSoloUrl("");
+    setSoloId(null);
     setSoloBusy(false);
   }, [takes, effects]);
 
@@ -287,7 +288,7 @@ export function ChorusMixer({ takes, effects, disabled, guideReady, onPrepareGui
           effects={effects}
           solo={soloId === take.id}
           soloUrl={soloId === take.id ? soloUrl : ""}
-          soloBusy={soloId === take.id && soloBusy}
+          soloBusy={soloBusy}
           onSolo={() => void soloAudition(take)}
           onChange={(patch) => edit(take.id, patch)}
           onRemove={() => onUpdate(takes.filter((entry) => entry.id !== take.id))}
