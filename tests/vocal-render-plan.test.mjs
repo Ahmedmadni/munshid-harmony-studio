@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getRenderableTakeIndices, clampMixPreviewSeconds } from "../src/lib/vocal-render-plan.ts";
+import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview } from "../src/lib/vocal-render-plan.ts";
 import { defaultVocalTake } from "../src/lib/vocal-takes.ts";
 
 const make = (id, index) => defaultVocalTake(new Blob(["audio"]), index, id);
@@ -32,4 +32,20 @@ test("bounded preview values reject unbounded memory demands", () => {
   for (const number of [0, 4, 46, 15.5, NaN, Infinity]) {
     assert.throws(() => clampMixPreviewSeconds(number), RangeError);
   }
+});
+
+test("preview clipping bounds PCM frames without altering the original clip", () => {
+  const original = {
+    startSeconds: 13, skipSeconds: 48, playSeconds: 90,
+    endSeconds: 103, gain: 0.8, pan: -0.4,
+  };
+  const truncated = limitPlanToPreview(original, 20);
+  assert.deepEqual(truncated, {
+    startSeconds: 13, skipSeconds: 48, playSeconds: 7,
+    endSeconds: 20, gain: 0.8, pan: -0.4,
+  });
+  assert.equal(original.playSeconds, 90);
+  assert.equal(limitPlanToPreview(original, 12), null);
+  assert.equal(limitPlanToPreview(original, 13.01), null);
+  assert.throws(() => limitPlanToPreview(original, NaN), RangeError);
 });
