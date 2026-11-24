@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview } from "../src/lib/vocal-render-plan.ts";
+import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview, planPreviewFxWindow } from "../src/lib/vocal-render-plan.ts";
 import { defaultVocalTake } from "../src/lib/vocal-takes.ts";
 
 const make = (id, index) => defaultVocalTake(new Blob(["audio"]), index, id);
@@ -48,4 +48,35 @@ test("preview clipping bounds PCM frames without altering the original clip", ()
   assert.equal(limitPlanToPreview(original, 12), null);
   assert.equal(limitPlanToPreview(original, 13.01), null);
   assert.throws(() => limitPlanToPreview(original, NaN), RangeError);
+});
+
+test("preview preflight skips clips starting outside the short review window", () => {
+  const takes = [make("lead", 0), make("late", 1), make("clip", 2)];
+  takes[1].offsetMs = 25000;
+  takes[2].segments = [
+    { id: "late-clip", sourceStartMs: 125000, durationMs: 15000, timelineStartMs: 22000 },
+  ];
+  assert.deepEqual(getRenderableTakeIndices(takes, 20), [0]);
+  assert.deepEqual(getRenderableTakeIndices(takes), [0, 1, 2]);
+  takes[2].segments[0].timelineStartMs = 18000;
+  assert.deepEqual(getRenderableTakeIndices(takes, 20), [0, 2]);
+});
+
+test("preview FX renders a bounded source window even for late source segments", () => {
+  const clip = { startSeconds: 0, skipSeconds: 145, playSeconds: 20,
+    endSeconds: 20, gain: 1, pan: 0 };
+  assert.deepEqual(planPreviewFxWindow(clip), {
+    startSeconds: 144.75, durationSeconds: 20.25, skipSeconds: 0.25,
+  });
+  assert.equal(clip.skipSeconds, 145);
+  assert.equal(clip.playSeconds, 20);
+  assert.deepEqual(planPreviewFxWindow({ ...clip, skipSeconds: 0 }), {
+    startSeconds: 0, durationSeconds: 20, skipSeconds: 0,
+  });
+  assert.deepEqual(planPreviewFxWindow({ ...clip, skipSeconds: 0.1 }), {
+    startSeconds: 0, durationSeconds: 20.1, skipSeconds: 0.1,
+  });
+  for (const invalid of [-1, 1.1, NaN, Infinity]) {
+    assert.throws(() => planPreviewFxWindow(clip, invalid), RangeError);
+  }
 });
