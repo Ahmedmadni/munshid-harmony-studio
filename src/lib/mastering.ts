@@ -1,6 +1,6 @@
 import { getVocalMasterSettings, type VocalMasterPreset } from "./vocal-master-presets.ts";
 import { renderVocalEffects } from "./vocal-offline-fx.ts";
-import { getRenderableTakeIndices, clampMixPreviewSeconds } from "./vocal-render-plan.ts";
+import { getRenderableTakeIndices, clampMixPreviewSeconds, limitPlanToPreview } from "./vocal-render-plan.ts";
 import type { Effects } from "./munshid-store";
 import { protectMixPeak } from "./mix-peak.ts";
 import { encodeWav } from "./wav-encoder.ts";
@@ -163,13 +163,13 @@ export async function mixNasheedTakes(
   });
   // Previews are shorter than exports; all timing and source data remain intact.
   const active = previewCutoff === undefined ? candidates : candidates.flatMap((clip) => {
-    const playSeconds = Math.min(clip.plan.playSeconds, previewCutoff - clip.plan.startSeconds);
-    if (playSeconds <= 0.02) return [];
+    const plan = limitPlanToPreview(clip.plan, previewCutoff);
+    if (!plan) return [];
     return [{
       ...clip,
-      plan: { ...clip.plan, playSeconds, endSeconds: clip.plan.startSeconds + playSeconds },
-      fadeInSeconds: Math.min(clip.fadeInSeconds, playSeconds / 3),
-      fadeOutSeconds: Math.min(clip.fadeOutSeconds, playSeconds / 3),
+      plan,
+      fadeInSeconds: Math.min(clip.fadeInSeconds, plan.playSeconds / 3),
+      fadeOutSeconds: Math.min(clip.fadeOutSeconds, plan.playSeconds / 3),
     }];
   });
   if (!active.length) throw new Error("لا يوجد صوت مسموع ضمن نطاق المعاينة");
