@@ -59,8 +59,8 @@ function TakeRow({ take, index, disabled, effects, solo, soloUrl, soloBusy, onSo
     setRendering(true);
     try {
       const blob = await mixNasheedTakes(
-        [{ ...take, muted: false, gain: 1, pan: 0, offsetMs: 0 }],
-        undefined, 0, 0, effects,
+        [prepareSoloAuditionTake(take)],
+        undefined, 0, 0, effects, 20,
       );
       if (version !== previewVersion.current) return;
       if (processedRef.current) URL.revokeObjectURL(processedRef.current);
@@ -121,7 +121,7 @@ function TakeRow({ take, index, disabled, effects, solo, soloUrl, soloBusy, onSo
       {solo && (
         <div className="space-y-2 rounded-lg border border-foreground/20 bg-secondary p-3">
           <p className="text-xs text-muted-foreground">استماع منفرد للمراجعة فقط؛ لا يتغير المزج النهائي أو وضع كتم المسار.</p>
-          {soloBusy && <p role="status" className="text-sm">جارٍ تجهيز الاستماع المنفرد...</p>}
+          {soloBusy && <p role="status" className="text-sm">جارٍ تجهيز أول 20 ثانية...</p>}
           {soloUrl && <audio controls preload="metadata" className="w-full" src={soloUrl} aria-label={`استماع منفرد ${take.name}`} />}
         </div>
       )}
@@ -192,7 +192,7 @@ function TakeRow({ take, index, disabled, effects, solo, soloUrl, soloBusy, onSo
           </div>
         )}
         <Button type="button" variant="outline" size="sm" disabled={disabled || rendering} onClick={() => void previewProcessed()}>
-          {rendering ? "جارٍ تجهيز المعاينة..." : "معاينة هذا المسار بعد المعالجة"}
+          {rendering ? "جارٍ تجهيز المعاينة..." : "معاينة 20 ثانية بعد المعالجة"}
         </Button>
         {processedUrl && <audio controls src={processedUrl} className="w-full" aria-label={`معاينة معالجة ${take.name}`} />}
       </div>
@@ -239,7 +239,7 @@ export function ChorusMixer({ takes, effects, disabled, guideReady, onPrepareGui
     setSoloBusy(true);
     try {
       const blob = await mixNasheedTakes(
-        [prepareSoloAuditionTake(take)], undefined, 0, 0, effects,
+        [prepareSoloAuditionTake(take)], undefined, 0, 0, effects, 20,
       );
       if (version !== soloRequestRef.current) return;
       const url = URL.createObjectURL(blob);
