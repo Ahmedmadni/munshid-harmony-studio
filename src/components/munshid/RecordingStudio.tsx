@@ -75,6 +75,9 @@ export function RecordingStudio() {
   const [backingOffsetMs, setBackingOffsetMs] = useState(0);
   const [mixedPreviewUrl, setMixedPreviewUrl] = useState<string | null>(null);
   const mixedUrlRef = useRef<string | null>(null);
+  // Keep the last mastered output until something that affects audio changes.
+  const masterRevisionRef = useRef(0);
+  const masterCacheRef = useRef<{ revision: number; output: Blob } | null>(null);
   const guideRef = useRef<HTMLAudioElement>(null);
   const guideUrlRef = useRef<string | null>(null);
   const [guideUrl, setGuideUrl] = useState<string | null>(null);
@@ -95,6 +98,8 @@ export function RecordingStudio() {
   useEffect(() => refresh(), [refresh]);
 
   useEffect(() => {
+    masterRevisionRef.current += 1;
+    masterCacheRef.current = null;
     if (mixedUrlRef.current) {
       URL.revokeObjectURL(mixedUrlRef.current);
       mixedUrlRef.current = null;
@@ -103,6 +108,8 @@ export function RecordingStudio() {
   }, [backingLevel, backingOffsetMs, vocalTakes, generation?.audioUrl, masterPreset, effects, offlineFxEnabled]);
 
   useEffect(() => () => {
+    masterRevisionRef.current += 1;
+    masterCacheRef.current = null;
     if (mixedUrlRef.current) URL.revokeObjectURL(mixedUrlRef.current);
     if (guideUrlRef.current) URL.revokeObjectURL(guideUrlRef.current);
   }, []);
@@ -275,6 +282,10 @@ export function RecordingStudio() {
 
   const master = async (): Promise<Blob | null> => {
     if (vocalTakes.length === 0) return null;
+    const revision = masterRevisionRef.current;
+    const cached = masterCacheRef.current;
+    if (cached?.revision === revision) return cached.output;
+    if (mastering) return null;
     setMastering(true);
     try {
       const input = await mixNasheedTakes(
@@ -284,7 +295,14 @@ export function RecordingStudio() {
         backingOffsetMs,
         offlineFxEnabled ? effects : undefined,
       );
-      return await applyMastering(input, masterPreset);
+      const output = await applyMastering(input, masterPreset);
+      // Do not export a stale mix when sliders/tracks change mid-render.
+      if (revision !== masterRevisionRef.current) {
+        toast.info("تغيّرت إعدادات الصوت؛ أعد المعاينة للحصول على النسخة المحدّثة.");
+        return null;
+      }
+      masterCacheRef.current = { revision, output };
+      return output;
     } catch {
       toast.error("تعذّرت المعالجة النهائية");
       return null;
