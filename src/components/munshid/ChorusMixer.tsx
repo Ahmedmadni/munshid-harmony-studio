@@ -12,7 +12,7 @@ import { type VocalTake, MAX_VOCAL_TAKES } from "@/lib/vocal-takes";
 
 type Props = {
   takes: VocalTake[];
-  effects?: Effects;
+  effects?: Effects | undefined;
   disabled: boolean;
   guideReady: boolean;
   onPrepareGuide: () => void;
@@ -25,7 +25,7 @@ function TakeRow({ take, index, disabled, effects, onChange, onRemove }: {
   take: VocalTake;
   index: number;
   disabled: boolean;
-  effects?: Effects;
+  effects?: Effects | undefined;
   onChange: (patch: Partial<VocalTake>) => void;
   onRemove: () => void;
 }) {
