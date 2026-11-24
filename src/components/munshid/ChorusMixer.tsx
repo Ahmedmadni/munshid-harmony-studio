@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
+import { mixNasheedTakes } from "@/lib/mastering";
+import type { Effects } from "@/lib/munshid-store";
 import { Headphones, Mic2, Save, FolderOpen, Trash2, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -8,6 +12,7 @@ import { type VocalTake, MAX_VOCAL_TAKES } from "@/lib/vocal-takes";
 
 type Props = {
   takes: VocalTake[];
+  effects?: Effects | undefined;
   disabled: boolean;
   guideReady: boolean;
   onPrepareGuide: () => void;
@@ -16,14 +21,53 @@ type Props = {
   onUpdate: (next: VocalTake[]) => void;
 };
 
-function TakeRow({ take, index, disabled, onChange, onRemove }: {
+function TakeRow({ take, index, disabled, effects, onChange, onRemove }: {
   take: VocalTake;
   index: number;
   disabled: boolean;
+  effects?: Effects | undefined;
   onChange: (patch: Partial<VocalTake>) => void;
   onRemove: () => void;
 }) {
   const [url, setUrl] = useState("");
+  const [processedUrl, setProcessedUrl] = useState("");
+  const [rendering, setRendering] = useState(false);
+  const processedRef = useRef("");
+  const previewVersion = useRef(0);
+  const processingEnabled = take.offlineFxEnabled ?? !take.fxAppliedOnCapture;
+
+  useEffect(() => {
+    previewVersion.current += 1;
+    if (processedRef.current) URL.revokeObjectURL(processedRef.current);
+    processedRef.current = "";
+    setProcessedUrl("");
+  }, [take, effects]);
+
+  useEffect(() => () => {
+    previewVersion.current += 1;
+    if (processedRef.current) URL.revokeObjectURL(processedRef.current);
+  }, []);
+
+  const previewProcessed = async () => {
+    if (rendering || disabled) return;
+    const version = ++previewVersion.current;
+    setRendering(true);
+    try {
+      const blob = await mixNasheedTakes(
+        [{ ...take, muted: false, gain: 1, pan: 0, offsetMs: 0 }],
+        undefined, 0, 0, effects,
+      );
+      if (version !== previewVersion.current) return;
+      if (processedRef.current) URL.revokeObjectURL(processedRef.current);
+      const next = URL.createObjectURL(blob);
+      processedRef.current = next;
+      setProcessedUrl(next);
+    } catch {
+      toast.error("تعذّرت معاينة معالجة هذا المسار.");
+    } finally {
+      setRendering(false);
+    }
+  };
   useEffect(() => {
     const objectUrl = URL.createObjectURL(take.blob);
     setUrl(objectUrl);
@@ -57,6 +101,48 @@ function TakeRow({ take, index, disabled, onChange, onRemove }: {
         onChange={(event) => onChange({ name: event.target.value })}
       />
       {url && <audio controls preload="none" className="w-full" src={url} aria-label={`معاينة المسار الأصلي ${take.name}`} />}
+      <div className="space-y-3 rounded-lg border border-border bg-card p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium">مؤثرات هذا المسار</p>
+            <p className="text-xs text-muted-foreground">
+              {take.fxAppliedOnCapture ? "هذا التسجيل يحتوي على مؤثرات الالتقاط بالفعل." : "يمكن تخصيص المعالجة دون تعديل الملف الأصلي."}
+            </p>
+          </div>
+          <Switch
+            checked={processingEnabled}
+            disabled={disabled || !effects}
+            onCheckedChange={(value) => onChange({ offlineFxEnabled: value })}
+            aria-label={`تفعيل معالجة مسار ${take.name}`}
+          />
+        </div>
+        {effects && processingEnabled && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {([
+              { key: "reverbLevel" as const, label: "الصدى", defaultValue: effects.reverb },
+              { key: "compressionLevel" as const, label: "الضغط", defaultValue: effects.compression },
+            ]).map((setting) => (
+              <div key={setting.key} className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span>{setting.label}</span>
+                  <span dir="ltr">{take[setting.key] ?? setting.defaultValue}%</span>
+                </div>
+                <Slider
+                  min={0} max={100} step={5}
+                  value={[take[setting.key] ?? setting.defaultValue]}
+                  disabled={disabled}
+                  onValueChange={([value]) => onChange({ [setting.key]: value ?? setting.defaultValue })}
+                  aria-label={`${setting.label} ${take.name}`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <Button type="button" variant="outline" size="sm" disabled={disabled || rendering} onClick={() => void previewProcessed()}>
+          {rendering ? "جارٍ تجهيز المعاينة..." : "معاينة هذا المسار بعد المعالجة"}
+        </Button>
+        {processedUrl && <audio controls src={processedUrl} className="w-full" aria-label={`معاينة معالجة ${take.name}`} />}
+      </div>
       <WaveformTimeline take={take} disabled={disabled} onChange={onChange} />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
@@ -74,7 +160,7 @@ function TakeRow({ take, index, disabled, onChange, onRemove }: {
   );
 }
 
-export function ChorusMixer({ takes, disabled, guideReady, onPrepareGuide, onSaveSession, onRestoreSession, onUpdate }: Props) {
+export function ChorusMixer({ takes, effects, disabled, guideReady, onPrepareGuide, onSaveSession, onRestoreSession, onUpdate }: Props) {
   const edit = (id: string, patch: Partial<VocalTake>) => {
     onUpdate(takes.map((take) => take.id === id ? { ...take, ...patch } : take));
   };
@@ -102,6 +188,7 @@ export function ChorusMixer({ takes, disabled, guideReady, onPrepareGuide, onSav
           take={take}
           index={index}
           disabled={disabled}
+          effects={effects}
           onChange={(patch) => edit(take.id, patch)}
           onRemove={() => onUpdate(takes.filter((entry) => entry.id !== take.id))}
         />
