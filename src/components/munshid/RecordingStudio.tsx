@@ -112,7 +112,7 @@ export function RecordingStudio() {
     if (guideUrlRef.current) URL.revokeObjectURL(guideUrlRef.current);
     guideUrlRef.current = null;
     setGuideUrl(null);
-  }, [vocalTakes]);
+  }, [vocalTakes, effects, offlineFxEnabled]);
 
   // تحديث المؤثرات فوراً أثناء التسجيل / apply FX changes live
   useEffect(() => {
@@ -333,7 +333,7 @@ export function RecordingStudio() {
     if (recording || mastering || preparingGuide || vocalTakes.length === 0) return;
     setPreparingGuide(true);
     try {
-      const playable = await mixNasheedTakes(vocalTakes);
+      const playable = await mixNasheedTakes(vocalTakes, undefined, 0, 0, offlineFxEnabled ? effects : undefined);
       if (guideUrlRef.current) URL.revokeObjectURL(guideUrlRef.current);
       const next = URL.createObjectURL(playable);
       guideUrlRef.current = next;
@@ -547,6 +547,7 @@ export function RecordingStudio() {
 
         <ChorusMixer
           takes={vocalTakes}
+          effects={offlineFxEnabled ? effects : undefined}
           disabled={recording || starting || stopping || mastering || preparingGuide}
           guideReady={Boolean(guideUrl)}
           onPrepareGuide={() => void prepareGuide()}
