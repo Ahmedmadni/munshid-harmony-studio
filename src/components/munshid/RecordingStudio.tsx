@@ -11,7 +11,7 @@ import { LyricsPrompter } from "./LyricsPrompter";
 import { createVocalChain, type VocalChain } from "@/lib/audio-engine";
 import { PERC_TYPES, type PercType } from "@/lib/def-engine";
 import { getDefEngine } from "@/lib/def-live";
-import { applyMastering, downloadBlob, mixNasheedTakes } from "@/lib/mastering";
+import { downloadBlob, mixAndMasterNasheedTakes, mixNasheedTakes } from "@/lib/mastering";
 import { defaultVocalTake, MAX_VOCAL_TAKES, type VocalTake } from "@/lib/vocal-takes";
 import { loadVocalSession, saveVocalSession } from "@/lib/vocal-session";
 import {
@@ -288,14 +288,14 @@ export function RecordingStudio() {
     if (mastering) return null;
     setMastering(true);
     try {
-      const input = await mixNasheedTakes(
+      const output = await mixAndMasterNasheedTakes(
         vocalTakes,
+        masterPreset,
         generation?.audioUrl || undefined,
         backingLevel / 100,
         backingOffsetMs,
         offlineFxEnabled ? effects : undefined,
       );
-      const output = await applyMastering(input, masterPreset);
       // Do not export a stale mix when sliders/tracks change mid-render.
       if (revision !== masterRevisionRef.current) {
         toast.info("تغيّرت إعدادات الصوت؛ أعد المعاينة للحصول على النسخة المحدّثة.");
