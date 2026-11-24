@@ -99,14 +99,14 @@ async function compressAndEq(buffer: AudioBuffer, preset: VocalMasterPreset): Pr
  * This does not auto-detect audio hardware latency, match phonemes,
  * synthesize singers. Non-destructive trim settings edit clip boundaries but do\n * not re-encode or alter the recorded source blob.
  */
-export async function mixNasheedTakes(
+async function renderNasheedMix(
   takes: VocalTake[],
   accompanimentUrl?: string,
   accompanimentGain = 0.38,
   backingOffsetMs = 0,
   vocalEffects?: Effects,
   previewSeconds?: number,
-): Promise<Blob> {
+): Promise<AudioBuffer> {
   if (takes.length < 1 || takes.length > MAX_VOCAL_TAKES) {
     throw new RangeError("عدد المسارات الصوتية يجب أن يكون بين 1 و6");
   }
@@ -272,7 +272,50 @@ export async function mixNasheedTakes(
   }
   const rendered = await ctx.startRendering();
   protectMixPeak(rendered);
-  return encodeWav(rendered);
+  return rendered;
+}
+
+/**
+ * Existing unmastered mix API retained for local-guide and per-track previews.
+ * It produces the same 16-bit WAV output as before.
+ */
+export async function mixNasheedTakes(
+  takes: VocalTake[],
+  accompanimentUrl?: string,
+  accompanimentGain = 0.38,
+  backingOffsetMs = 0,
+  vocalEffects?: Effects,
+  previewSeconds?: number,
+): Promise<Blob> {
+  const mix = await renderNasheedMix(
+    takes, accompanimentUrl, accompanimentGain, backingOffsetMs,
+    vocalEffects, previewSeconds,
+  );
+  return encodeWav(mix);
+}
+
+/**
+ * Master straight from the WebAudio PCM mix. Avoid a full-size temporary WAV
+ * Blob plus a second AudioContext.decodeAudioData() on the same audio.
+ *
+ * Note: quantization now happens only once (after mastering), so the finished
+ * samples may differ slightly from the older double-quantized pipeline.
+ */
+export async function mixAndMasterNasheedTakes(
+  takes: VocalTake[],
+  preset: VocalMasterPreset = "clear",
+  accompanimentUrl?: string,
+  accompanimentGain = 0.38,
+  backingOffsetMs = 0,
+  vocalEffects?: Effects,
+): Promise<Blob> {
+  const mix = await renderNasheedMix(
+    takes, accompanimentUrl, accompanimentGain, backingOffsetMs, vocalEffects,
+  );
+  const processed = await compressAndEq(mix, preset);
+  normalizeAudio(processed);
+  protectMixPeak(processed);
+  return encodeWav(processed);
 }
 
 /** Backwards-compatible single-voice mixing entry point. */
