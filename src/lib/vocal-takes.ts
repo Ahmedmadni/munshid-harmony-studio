@@ -18,6 +18,10 @@ export type VocalTake = {
   blob: Blob;
   /** Live microphone effects were applied to the captured media. */
   fxAppliedOnCapture?: boolean;
+  /** Per-track post-processing controls, stored with the source (non-destructive). */
+  offlineFxEnabled?: boolean;
+  reverbLevel?: number;
+  compressionLevel?: number;
   gain: number; // 0..1.5
   pan: number; // -1 (left)..1 (right)
   offsetMs: number; // -30000..30000, positive delays the track
@@ -95,10 +99,16 @@ export function validateVocalTake(take: VocalTake): void {
   if (!Number.isFinite(take.gain) || take.gain < 0 || take.gain > 1.5 ||
       !Number.isFinite(take.pan) || take.pan < -1 || take.pan > 1 ||
       !Number.isInteger(take.offsetMs) || take.offsetMs < -MAX_TIMELINE_OFFSET_MS || take.offsetMs > MAX_TIMELINE_OFFSET_MS ||
-      !validTrimMs(take.trimStartMs) || !validTrimMs(take.trimEndMs)) {
+      !validTrimMs(take.trimStartMs) || !validTrimMs(take.trimEndMs) ||
+      (take.offlineFxEnabled !== undefined && typeof take.offlineFxEnabled !== "boolean") ||
+      !validFxLevel(take.reverbLevel) || !validFxLevel(take.compressionLevel)) {
     throw new RangeError("Invalid vocal take mixing controls");
   }
   if (take.segments !== undefined) validateSegments(take.segments);
+}
+
+function validFxLevel(value: number | undefined): boolean {
+  return value === undefined || (Number.isInteger(value) && value >= 0 && value <= 100);
 }
 
 function validTrimMs(value: number | undefined): boolean {
