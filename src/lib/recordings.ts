@@ -24,16 +24,39 @@ function open(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error("Cannot open recording archive"));
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>) {
+async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   return new Promise<T>((resolve, reject) => {
-    const req = run(db.transaction(STORE, mode).objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    let transaction: IDBTransaction | undefined;
+    let result: T;
+    let requestError: DOMException | Error | null = null;
+    let settled = false;
+    const finish = (error?: DOMException | Error | null) => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      if (error) reject(error);
+      else resolve(result);
+    };
+    try {
+      transaction = db.transaction(STORE, mode);
+      transaction.oncomplete = () => finish(requestError);
+      transaction.onabort = () => finish(transaction?.error ?? requestError ?? new Error("Archive transaction aborted"));
+      transaction.onerror = () => {
+        requestError ??= transaction?.error ?? new Error("Archive transaction failed");
+        // Let IndexedDB abort normally; a request success is not a durable commit.
+      };
+      const req = run(transaction.objectStore(STORE));
+      req.onsuccess = () => { result = req.result; };
+      req.onerror = () => { requestError = req.error ?? new Error("Archive request failed"); };
+    } catch (error) {
+      try { transaction?.abort(); } catch { /* already inactive */ }
+      finish(error instanceof Error ? error : new Error("Archive transaction failed"));
+    }
   });
 }
 

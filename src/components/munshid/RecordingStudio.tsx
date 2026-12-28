@@ -70,6 +70,10 @@ export function RecordingStudio() {
   const [offlineFxEnabled, setOfflineFxEnabled] = useState(true);
   const [masterPreset, setMasterPreset] = useState<VocalMasterPreset>("clear");
   const [saved, setSaved] = useState<SavedRecording[]>([]);
+  const [archiveError, setArchiveError] = useState(false);
+  const [archiveSaving, setArchiveSaving] = useState(false);
+  const archiveSavingRef = useRef(false);
+  const archiveRefreshVersion = useRef(0);
   const [lastDuration, setLastDuration] = useState(0);
   const [backingLevel, setBackingLevel] = useState(38);
   const [backingOffsetMs, setBackingOffsetMs] = useState(0);
@@ -90,9 +94,16 @@ export function RecordingStudio() {
   const startingRef = useRef(false);
 
   const refresh = useCallback(() => {
+    const version = ++archiveRefreshVersion.current;
     void listRecordings()
-      .then(setSaved)
-      .catch(() => setSaved([]));
+      .then((records) => {
+        if (version !== archiveRefreshVersion.current) return;
+        setSaved(records);
+        setArchiveError(false);
+      })
+      .catch(() => {
+        if (version === archiveRefreshVersion.current) setArchiveError(true);
+      });
   }, []);
 
   useEffect(() => refresh(), [refresh]);
@@ -381,18 +392,37 @@ export function RecordingStudio() {
   };
 
   const store = async () => {
-    const out = await master();
-    if (!out) return;
-    await saveRecording({
-      id: crypto.randomUUID(),
-      name: nasheedProject.title.trim() || `إنشاد ${saved.length + 1}`,
-      date: new Date().toISOString(),
-      maqam: analysis?.maqam ?? "غير محدد",
-      duration: lastDuration,
-      blob: out,
-    });
-    refresh();
-    toast.success("تم حفظ التسجيل في أرشيفك");
+    if (archiveSavingRef.current) return;
+    archiveSavingRef.current = true;
+    setArchiveSaving(true);
+    try {
+      const out = await master();
+      if (!out) return;
+      await saveRecording({
+        id: crypto.randomUUID(),
+        name: nasheedProject.title.trim() || `إنشاد ${saved.length + 1}`,
+        date: new Date().toISOString(),
+        maqam: analysis?.maqam ?? "غير محدد",
+        duration: lastDuration,
+        blob: out,
+      });
+      refresh();
+      toast.success("تم حفظ التسجيل في أرشيفك");
+    } catch {
+      toast.error("تعذّر حفظ التسجيل في الأرشيف؛ تحقق من مساحة التخزين أو صدّر الملف للاحتفاظ به.");
+    } finally {
+      archiveSavingRef.current = false;
+      setArchiveSaving(false);
+    }
+  };
+
+  const removeSaved = async (id: string) => {
+    try {
+      await deleteRecording(id);
+      refresh();
+    } catch {
+      toast.error("تعذّر حذف التسجيل من الأرشيف. حاول مرة أخرى.");
+    }
   };
 
   const share = async () => {
@@ -643,10 +673,10 @@ export function RecordingStudio() {
               <Button
                 variant="secondary"
                 className="min-h-12 flex-1"
-                disabled={mastering}
+                disabled={mastering || archiveSaving}
                 onClick={() => void store()}
               >
-                <Save className="size-4" /> حفظ في الأرشيف
+                {archiveSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} {archiveSaving ? "جارٍ الحفظ…" : "حفظ في الأرشيف"}
               </Button>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -676,6 +706,12 @@ export function RecordingStudio() {
           </div>
         )}
 
+        {archiveError && (
+          <div role="alert" className="space-y-2 rounded-xl border border-border p-3 text-sm">
+            <p>تعذّر تحميل الأرشيف المحلي؛ لا يعني ذلك أن التسجيلات حُذفت.</p>
+            <Button type="button" variant="secondary" size="sm" onClick={refresh}>إعادة المحاولة</Button>
+          </div>
+        )}
         {saved.length > 0 && (
           <div className="space-y-3">
             <p className="font-display text-lg">أرشيف تسجيلاتي</p>
@@ -704,7 +740,7 @@ export function RecordingStudio() {
                     size="sm"
                     variant="secondary"
                     className="min-h-10"
-                    onClick={() => void deleteRecording(r.id).then(refresh)}
+                    onClick={() => void removeSaved(r.id)}
                   >
                     <Trash2 className="size-4" />
                   </Button>
