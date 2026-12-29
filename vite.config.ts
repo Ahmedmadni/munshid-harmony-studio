@@ -24,7 +24,7 @@ export default defineConfig({
           name: "منشد | Munshid Studio",
           short_name: "منشد",
           description:
-            "استوديو إنشاد ذكي لتحليل المقامات، توليد الإيقاعات، وتسجيل الصوت مع مؤثرات حية.",
+            "استوديو إنشاد لتجهيز الألحان والإيقاعات محليًا وتسجيل الصوت مع مؤثرات حية.",
           lang: "ar",
           dir: "rtl",
           start_url: "/",
